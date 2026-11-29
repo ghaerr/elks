@@ -177,13 +177,12 @@ void INITPROC console_init(void)
     Console *C = &Con[0];
     int i;
 
-    C->Width = SETUP_VID_COLS;
-    C->Height = SETUP_VID_LINES;
-
     if (peekb(0x49, 0x40) == 7)  /* BIOS data segment */
         NumConsoles = 1;
 
     for (i = 0; i < NumConsoles; i++) {
+        C->Width = SETUP_VID_COLS;
+        C->Height = SETUP_VID_LINES;
         C->display = 0;
         C->cx = C->cy = 0;
         if (!i) {
