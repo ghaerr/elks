@@ -115,10 +115,10 @@ static void vga_load_font(unsigned char __far *font_src, int char_height)
     unsigned char __far *vga_plane2 = _MK_FP(0xA000, 0);    /* slot 0 */
 
     /* 1. Configure Sequencer (0x3C4) & Graphics Controller (0x3CE) for Plane 2 access */
-    out_word(SEQREG, 0x0100);   /* Resest (0): synchronous reset */
+    out_word(SEQREG, 0x0100);   /* Reset (0): synchronous reset */
     out_word(SEQREG, 0x0402);   /* Map Mask (2): enable writes to Plane 2 only (bit 2) */
-    out_word(SEQREG, 0x0704);   /* Memory Mode (4): disable Odd/Even, enable Ext Mem (was 0604) */
-    out_word(SEQREG, 0x0300);   /* Reest (0): clear synchronous reset */
+    out_word(SEQREG, 0x0604);   /* Memory Mode (4): disable Odd/Even, enable Ext Mem */
+    out_word(SEQREG, 0x0300);   /* Reset (0): clear synchronous reset */
 
     out_word(GRREG, 0x0001);    /* Set/Reset (1): disable hold data */
     out_word(GRREG, 0x0003);    /* Data Rotate (3): set mode to COPY/NOP */
@@ -142,20 +142,30 @@ static void vga_load_font(unsigned char __far *font_src, int char_height)
     }
 
     /* 3. Restore standard VGA text mode (Odd/Even addressing at B8000h) */
-    out_word(SEQREG, 0x0302);   /* Map Mask (2): enable Planes 0 & 1 (chars & attributes) */
-    out_word(SEQREG, 0x0204);   /* Memory Mode (4): enable Odd/Even, Ext Mem (was 0304) */
+    out_word(SEQREG, 0x0100);   /* Reset (0): synchronous reset */
+    out_word(SEQREG, 0x0302);   /* Map Mask (2): enable Planes 0 & 1 (chars & attrs) */
+    out_word(SEQREG, 0x0304);   /* Memory Mode (4): enable Odd/Even, Ext Mem, EGA text */
+    out_word(SEQREG, 0x0300);   /* Reset (0): clear synchronous reset */
 
     out_word(GRREG, 0x0004);    /* Read Map Select: Plane 0 */
-    out_word(GRREG, 0x1005);    /* Graphics Mode (5): enable Odd/Even (bit 4) */
-    out_word(GRREG, 0x0E06);    /* Misc Graphics (6): map VRAM to B8000h-BFFFFh, Odd/Even on */
+    out_word(GRREG, 0x1005);    /* Graphics Mode (5): enable Odd/Even */
+    out_word(GRREG, 0x0E06);    /* Misc Graphics (6): VRAM to B8000h-BFFFFh, Odd/Even */
 }
 
-#if UNUSED
-static void vga_restore_palette(void) {
+/* Standard 16-color CGA/EGA/VGA text palette (6-bit R, G, B values) */
+static const unsigned char default_pal16[16][3] = {
+    {0x00, 0x00, 0x00}, {0x00, 0x00, 0x2A}, {0x00, 0x2A, 0x00}, {0x00, 0x2A, 0x2A},
+    {0x2A, 0x00, 0x00}, {0x2A, 0x00, 0x2A}, {0x2A, 0x15, 0x00}, {0x2A, 0x2A, 0x2A},
+    {0x15, 0x15, 0x15}, {0x15, 0x15, 0x3F}, {0x15, 0x3F, 0x15}, {0x15, 0x3F, 0x3F},
+    {0x3F, 0x15, 0x15}, {0x3F, 0x15, 0x3F}, {0x3F, 0x3F, 0x15}, {0x3F, 0x3F, 0x3F}
+};
+
+static void vga_restore_palette(void)
+{
     int i;
 
     /* Attribute Controller maps 0-7 and 0x38-0x3F (via 0x14 for brown) */
-    static const uint8_t dac_indices[16] = {
+    static const unsigned char dac_indices[16] = {
         0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x14, 0x07,
         0x38, 0x39, 0x3A, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F
     };
@@ -167,11 +177,12 @@ static void vga_restore_palette(void) {
         outb(DACDATA, default_pal16[i][2]);
     }
 }
-#endif
 
 void vga_hwinit(void)
 {
     writeregs(mode_graphics);
+    vga_restore_palette();
+
     fmemset(_MK_FP(0xA000, 0), 0, 0x8000);
     fmemset(_MK_FP(0xA000, 0x8000), 0, 0x8000);
 }
@@ -190,9 +201,8 @@ void vga_hwterm(void)
     
     vga_load_font(rom_font_address, rom_char_height);
 
-    /* back to text mode */
-    //vga_restore_palette();
-    writeregs(mode_text);
+    writeregs(mode_text);           /* back to text mode */
+    vga_restore_palette();
 
     fmemset(_MK_FP(0xB800, 0), 0, 80*25*2);
 }
@@ -285,6 +295,7 @@ static struct regio mode_graphics[] = {
   /* Reset attribute flip/flop */
   IN, ATTRREG, 0, 0, 0,
 
+#if 0
   /* Palette */
   OUT, PALREG, 0, PALREG, 0x00,
   OUT, PALREG, 1, PALREG, 0x01,
@@ -302,11 +313,7 @@ static struct regio mode_graphics[] = {
   OUT, PALREG, 13, PALREG, 0x3d,
   OUT, PALREG, 14, PALREG, 0x3e,
   OUT, PALREG, 15, PALREG, 0x3f,
-  OUT, PALREG, 16, PALREG, 0x01,
-  OUT, PALREG, 17, PALREG, 0x00,
-  OUT, PALREG, 18, PALREG, 0x0f,
-  OUT, PALREG, 19, PALREG, 0x00,
-
+#endif
   /* Enable palette */
   OUT, PALREG, 0x20, 0, 0,
 
@@ -352,11 +359,6 @@ static struct regio mode_text[] = {
   OUT, CRTCREG, 10, CRTCVAL, 0x0d,  /* cursor start */
   OUT, CRTCREG, 11, CRTCVAL, 0x0e,  /* cursor end */
 
-  //OUT, CRTCREG, 12, CRTCVAL, 0x0e,  /* start high addr */
-  //OUT, CRTCREG, 13, CRTCVAL, 0xb0,  /* low addr */
-  //OUT, CRTCREG, 14, CRTCVAL, 0x16,  /* cursor high */
-  //OUT, CRTCREG, 15, CRTCVAL, 0x30,  /* cursor low */
-
   OUT, CRTCREG, 12, CRTCVAL, 0x00,  /* start high addr */
   OUT, CRTCREG, 13, CRTCVAL, 0x00,  /* low addr */
   OUT, CRTCREG, 14, CRTCVAL, 0x00,  /* cursor high */
@@ -388,6 +390,7 @@ static struct regio mode_text[] = {
   /* Reset attribute flip/flop */
   IN, ATTRREG, 0, 0, 0,
 
+#if 0
   /* Palette */
   OUT, PALREG, 0, PALREG, 0x00,
   OUT, PALREG, 1, PALREG, 0x01,
@@ -405,10 +408,7 @@ static struct regio mode_text[] = {
   OUT, PALREG, 13, PALREG, 0x15,
   OUT, PALREG, 14, PALREG, 0x16,
   OUT, PALREG, 15, PALREG, 0x17,
-  OUT, PALREG, 16, PALREG, 0x08,
-  OUT, PALREG, 17, PALREG, 0x00,
-  OUT, PALREG, 18, PALREG, 0x0f,
-  OUT, PALREG, 19, PALREG, 0x00,
+#endif
 
   /* Enable palette */
   OUT, PALREG, 0x20, 0, 0,
@@ -488,6 +488,7 @@ static struct regio mode_graphics[] = {
   /* Reset attribute flip/flop */
   IN, ATTRREG, 0, 0, 0,
 
+#if 0
   /* Palette */
   OUT, PALREG, 0, PALREG, 0x00,
   OUT, PALREG, 1, PALREG, 0x01,
@@ -505,10 +506,7 @@ static struct regio mode_graphics[] = {
   OUT, PALREG, 13, PALREG, 0x3d,
   OUT, PALREG, 14, PALREG, 0x3e,
   OUT, PALREG, 15, PALREG, 0x3f,
-  OUT, PALREG, 16, PALREG, 0x01,
-  OUT, PALREG, 17, PALREG, 0x00,
-  OUT, PALREG, 18, PALREG, 0x0f,
-  OUT, PALREG, 19, PALREG, 0x00,
+#endif
 
   /* Enable palette */
   OUT, PALREG, 0x20, 0, 0,
@@ -581,6 +579,7 @@ static struct regio mode_text[] = {
   /* Reset attribute flip/flop */
   IN, ATTRREG, 0, 0, 0,
 
+#if 0
   /* Palette */
   OUT, PALREG, 0, PALREG, 0x00,
   OUT, PALREG, 1, PALREG, 0x01,
@@ -598,10 +597,7 @@ static struct regio mode_text[] = {
   OUT, PALREG, 13, PALREG, 0x3d,
   OUT, PALREG, 14, PALREG, 0x3e,
   OUT, PALREG, 15, PALREG, 0x3f,
-  OUT, PALREG, 16, PALREG, 0x08,
-  OUT, PALREG, 17, PALREG, 0x00,
-  OUT, PALREG, 18, PALREG, 0x0f,
-  OUT, PALREG, 19, PALREG, 0x00,
+#endif
 
   /* Enable palette */
   OUT, PALREG, 0x20, 0, 0,
