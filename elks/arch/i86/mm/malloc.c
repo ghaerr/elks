@@ -146,7 +146,8 @@ static segment_s * seg_free_get (SELEXT_T size0, word_t type)
     // Then allocate that free segment
 
     if (best_seg) {
-        seg_split (best_seg, size00);               // split off upper segment
+        // size00 belongs to the last candidate; incr belongs to best_seg.
+        seg_split (best_seg, size0 + incr);         // split off upper segment
         if (incr)
             best_seg = seg_split (best_seg, incr);  // split off lower segment
 
