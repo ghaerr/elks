@@ -171,10 +171,10 @@ static void vga_restore_palette(void)
     };
 
     for (i = 0; i < 16; i++) {
-        outb(DACREG, dac_indices[i]);
-        outb(DACDATA, default_pal16[i][0]);
-        outb(DACDATA, default_pal16[i][1]);
-        outb(DACDATA, default_pal16[i][2]);
+        out_byte(DACREG, dac_indices[i]);
+        out_byte(DACDATA, default_pal16[i][0]);
+        out_byte(DACDATA, default_pal16[i][1]);
+        out_byte(DACDATA, default_pal16[i][2]);
     }
 }
 
@@ -314,6 +314,13 @@ static struct regio mode_graphics[] = {
   OUT, PALREG, 14, PALREG, 0x3e,
   OUT, PALREG, 15, PALREG, 0x3f,
 #endif
+  /* Set the VGA Attribute Controller; do not inherit the previous mode. */
+  OUT, PALREG, 0x10, PALREG, 0x01,
+  OUT, PALREG, 0x11, PALREG, 0x00,
+  OUT, PALREG, 0x12, PALREG, 0x0f,
+  OUT, PALREG, 0x13, PALREG, 0x00,
+  OUT, PALREG, 0x14, PALREG, 0x00,
+
   /* Enable palette */
   OUT, PALREG, 0x20, 0, 0,
 
@@ -409,6 +416,13 @@ static struct regio mode_text[] = {
   OUT, PALREG, 14, PALREG, 0x16,
   OUT, PALREG, 15, PALREG, 0x17,
 #endif
+
+  /* Set the VGA Attribute Controller; do not inherit the previous mode. */
+  OUT, PALREG, 0x10, PALREG, 0x0c,
+  OUT, PALREG, 0x11, PALREG, 0x00,
+  OUT, PALREG, 0x12, PALREG, 0x0f,
+  OUT, PALREG, 0x13, PALREG, 0x08,
+  OUT, PALREG, 0x14, PALREG, 0x00,
 
   /* Enable palette */
   OUT, PALREG, 0x20, 0, 0,
@@ -508,6 +522,12 @@ static struct regio mode_graphics[] = {
   OUT, PALREG, 15, PALREG, 0x3f,
 #endif
 
+  /* Set the EGA Attribute Controller; do not inherit the previous mode. */
+  OUT, PALREG, 16, PALREG, 0x01,
+  OUT, PALREG, 17, PALREG, 0x00,
+  OUT, PALREG, 18, PALREG, 0x0f,
+  OUT, PALREG, 19, PALREG, 0x00,
+
   /* Enable palette */
   OUT, PALREG, 0x20, 0, 0,
 
@@ -598,6 +618,12 @@ static struct regio mode_text[] = {
   OUT, PALREG, 14, PALREG, 0x3e,
   OUT, PALREG, 15, PALREG, 0x3f,
 #endif
+
+  /* Set the EGA Attribute Controller; do not inherit the previous mode. */
+ OUT, PALREG, 16, PALREG, 0x08,
+ OUT, PALREG, 17, PALREG, 0x00,
+ OUT, PALREG, 18, PALREG, 0x0f,
+ OUT, PALREG, 19, PALREG, 0x00,
 
   /* Enable palette */
   OUT, PALREG, 0x20, 0, 0,
