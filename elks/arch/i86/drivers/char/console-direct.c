@@ -25,11 +25,11 @@
 #include "console.h"
 #include "crtc-6845.h"
 
-/* Enable ram-buffered text pages */
-#define VC_USE_RAM_BUFFER     0
+/* Enable text page save/restore when using graphics-mode DCGET_GRAPH/DCREL_GRAPH ioctl */
+#define VC_BUFFER_MODE_SWITCH   1
 
-/* Enable graphics-mode text page save/restore in the shared Console_ioctl() */
-#define VC_GRAPH_SAVE_RESTORE 0
+/* Ram-buffer text pages (only when MAX_CONSOLES > adaptor hardware text pages) */
+#define VC_USE_RAM_BUFFER       0
 
 #ifdef CONFIG_CONSOLE_DUAL
 #define MAX_DISPLAYS    2
@@ -85,10 +85,9 @@ struct console {
 };
 typedef struct console Console;
 
-static Console *glock;
-static struct wait_queue glock_wait;
 static Console *Visible[MAX_DISPLAYS];
 static Console Con[MAX_CONSOLES];
+static int Current_VCminor;     /* active virtual console index */
 static int NumConsoles;
 /* When non-zero, MAX_CONSOLES exceeds the number of video text pages this
  * adapter can back natively. In that mode every VC has a RAM backing buffer;
@@ -98,8 +97,12 @@ static int NumConsoles;
  */
 static char UseRambuf;
 
+static Console *glock;
+#if !VC_BUFFER_MODE_SWITCH
+static struct wait_queue glock_wait;
+#endif
+
 unsigned int VideoSeg = VIDEOSEG;
-int Current_VCminor;
 int kraw;
 
 #ifdef CONFIG_EMUL_ANSI
@@ -110,7 +113,7 @@ int kraw;
 
 static void std_char(Console *, int);
 
-/* ibmpc or amstradt video output */
+/* low level video output routines */
 #ifdef CONFIG_CONSOLE_AMSTRAD_IGA
 #include "direct-amstrad.c"
 #else
@@ -120,10 +123,7 @@ static void std_char(Console *, int);
 /* shared console routines*/
 #include "console.c"
 
-/* This also tells the keyboard driver which tty to direct it's output to...
- * CAUTION: It *WILL* break if the console driver doesn't get tty0-X.
- */
-
+/* switch to specified virtual console (text page) */
 void Console_set_vc(int N)
 {
     Console *C = &Con[N];
@@ -150,7 +150,7 @@ void Console_set_vc(int N)
     Visible[C->display] = C;
     PositionCursor(C);
     DisplayCursor(&Con[Current_VCminor], 0);
-    Current_VCminor = N;
+    Current_VCminor = N;        /* also switches input tty in Console_conin */
     DisplayCursor(&Con[Current_VCminor], 1);
 }
 
@@ -175,6 +175,7 @@ static int INITPROC pages_for_type(int t)
     }
 }
 
+/* single console init */
 void INITPROC console_init(void)
 {
     Console *C = &Con[0];
@@ -214,7 +215,7 @@ void INITPROC console_init(void)
         int j;
         int alloc_ok = 1;
         unsigned int bufsize = Width * Height * 2;
-        segment_s *seg[8];
+        segment_s *seg[MAX_CONSOLES];
 
         for (j = 0; j < NumConsoles; j++) {
             seg[j] = seg_alloc((bufsize + 15) >> 4, SEG_FLAG_VIDBUF);
@@ -300,6 +301,7 @@ static const char *type_string[] = {
 };
 #endif
 
+/* dual console init */
 void INITPROC console_init(void)
 {
     Console *C = &Con[0];

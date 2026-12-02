@@ -4,12 +4,13 @@
 
 static void WriteChar(Console * C, int c)
 {
-    /* check for graphics lock */
-    while (glock) {
-        if (glock == C)
+#if !VC_BUFFER_MODE_SWITCH
+    while (glock) {             /* check if any console tty in graphics mode */
+        if (glock == C)         /* drop output for tty w/lock */
             return;
-        sleep_on(&glock_wait);
+        sleep_on(&glock_wait);  /* otherwise wait for text mode */
     }
+#endif
     C->fsm(C, c);
 }
 
@@ -320,10 +321,10 @@ static void std_char(Console * C, int c)
     }
 }
 
-#if VC_GRAPH_SAVE_RESTORE
+#if VC_BUFFER_MODE_SWITCH
 /* Per-VC backing store for text page contents across a graphics-mode
  * acquisition. Allocated on DCGET_GRAPH, freed on DCREL_GRAPH. The graphics
- * app is expected to restore text mode (e.g. INT 10h AH=0 AL=3) before
+ * app is expected to restore text mode (e.g. INT 10h AX=3 or MODE=HWVGA) before
  * releasing; we then restore each saved page on top of that.
  *
  * In RAM-buffer mode (UseRambuf), only the visible VC's page lives in
@@ -335,12 +336,13 @@ static void std_char(Console * C, int c)
  * overwrites that segment (notably CGA mode 4) destroys all of them, so
  * we save and restore every active VC. Cost is: 
  *
- *   Num-VCs * Width * Height * 2 bytes  (commonly works out to 16 KB)
+ *   Num-VCs * Width * Height * 2 bytes  (commonly works out to 12 KB)
  *
  * and only for the duration of the graphics session.
  */
-static segment_s *graph_save_seg[MAX_CONSOLES];
-static unsigned int graph_save_words;
+static segment_s *save_alloc[MAX_CONSOLES];     /* saved seg_alloc if any */
+static seg_t     save_vseg[MAX_CONSOLES];       /* saved current vseg */
+static segoff_t  save_voffset[MAX_CONSOLES];    /* saved current vseg_offset */
 #endif
 
 static int Console_ioctl(struct tty *tty, int cmd, char *arg)
@@ -350,22 +352,34 @@ static int Console_ioctl(struct tty *tty, int cmd, char *arg)
     switch (cmd) {
     case DCGET_GRAPH:
         if (!glock) {
-#if VC_GRAPH_SAVE_RESTORE
-            unsigned int sz = C->Width * C->Height * 2;
-            int i, n;
-            graph_save_words = sz >> 1;
+#if VC_BUFFER_MODE_SWITCH
+            int i, n, sz;
+            Console *V;
             n = UseRambuf ? 1 : NumConsoles;
             for (i = 0; i < n; i++) {
                 /* In RAM-buffer mode, the only at-risk page is the one
                  * currently displayed (Visible[]); all others live in heap.
                  */
-                Console *V = UseRambuf ? Visible[C->display] : &Con[i];
-                segment_s *seg = seg_alloc((sz + 15) >> 4, SEG_FLAG_VIDBUF);
-                if (seg) {
-                    graph_save_seg[i] = seg;
-                    fmemcpyw((void *)0, graph_save_seg[i]->base,
-                             (void *)0, (seg_t) V->vseg,
-                             graph_save_words);
+                V = UseRambuf ? Visible[C->display] : &Con[i];
+                sz = V->Width * V->Height * 2;
+                save_alloc[i] = 0;
+                save_vseg[i] = V->vseg;
+                save_voffset[i] = V->vseg_offset;
+#if VC_USE_RAM_BUFFER
+                if (UseRambuf) {
+                    fmemcpyw(0, V->ram_seg, (void *)V->vseg_offset, V->vseg, sz >> 1);
+                    V->vseg = V->ram_seg;
+                    V->vseg_offset = 0;
+                } else
+#endif
+                {
+                    segment_s *seg = seg_alloc((sz + 15) >> 4, SEG_FLAG_VIDBUF);
+                    if (seg) {
+                        save_alloc[i] = seg;
+                        fmemcpyw(0, seg->base, (void *)V->vseg_offset, V->vseg, sz >> 1);
+                        V->vseg = seg->base;
+                        V->vseg_offset = 0;
+                    }
                 }
                 /* Per-VC alloc failure is non-fatal: that slot stays
                  * NULL and the matching restore is skipped. The lock
@@ -380,20 +394,29 @@ static int Console_ioctl(struct tty *tty, int cmd, char *arg)
         return -EBUSY;
     case DCREL_GRAPH:
         if (glock == C) {
-#if VC_GRAPH_SAVE_RESTORE
-            int i, n;
+#if VC_BUFFER_MODE_SWITCH
+            int i, n, sz;
+            Console *V;
             n = UseRambuf ? 1 : NumConsoles;
             for (i = 0; i < n; i++) {
-                Console *V = UseRambuf ? Visible[C->display] : &Con[i];
-                if (graph_save_seg[i]) {
-                    fmemcpyw((void *)0, (seg_t) V->vseg,
-                             (void *)0, graph_save_seg[i]->base,
-                             graph_save_words);
-                    seg_free(graph_save_seg[i]);
-                    graph_save_seg[i] = 0;
+                V = UseRambuf ? Visible[C->display] : &Con[i];
+                sz = V->Width * V->Height * 2;
+                V->vseg = save_vseg[i];
+                V->vseg_offset = save_voffset[i];
+#if VC_USE_RAM_BUFFER
+                if (UseRambuf) {
+                    fmemcpyw(0, V->vseg, 0, V->ram_seg, sz >> 1);
+                } else
+#endif
+                {
+                    if (save_alloc[i]) {
+                        fmemcpyw((void *)V->vseg_offset, (seg_t) V->vseg,
+                                0, save_alloc[i]->base, sz >> 1);
+                        seg_free(save_alloc[i]);
+                        save_alloc[i] = 0;
+                    }
                 }
             }
-            graph_save_words = 0;
             /* The graphics app's BIOS mode reset left CRTC at page 0. In
              * page-flip mode that may not be the foreground VC's page;
              * re-program the start address so the user lands on the same
@@ -401,10 +424,11 @@ static int Console_ioctl(struct tty *tty, int cmd, char *arg)
              */
             if (!UseRambuf)
                 SetDisplayPage(Visible[C->display]);
+#else
+            wake_up(&glock_wait);   /* allow text mode output again */
 #endif
             glock = NULL;
             spin_graph = 0;
-            wake_up(&glock_wait);
             return 0;
         }
         break;
@@ -447,7 +471,7 @@ static int Console_write(struct tty *tty)
     Console *C = &Con[tty->minor];
     int cnt = 0;
 
-    while ((tty->outq.len > 0) && !glock) {
+    while (tty->outq.len > 0) {
         WriteChar(C, tty_outproc(tty));
         cnt++;
     }
