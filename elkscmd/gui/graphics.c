@@ -10,6 +10,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
+#include <linuxmt/ntty.h>       /* for DCGET_GRAPH/DCREL_GRAPH */
 #include "graphics.h"
 #include "vgalib.h"
 
@@ -40,7 +42,7 @@ int graphics_open(char *modestr)
     case VGA_640x350x16:
         SCREENWIDTH = 640;
         SCREENHEIGHT = 350;
-        //ioctl(0, DCGET_GRAPH);    /* disallow console switching in graphics mode */
+        ioctl(0, DCGET_GRAPH);  /* disallow console switching, save text page */
 #ifdef __ia16__
         if (hwinit)
             vga_hwinit();
@@ -52,7 +54,7 @@ int graphics_open(char *modestr)
     case VGA_640x480x16:
         SCREENWIDTH = 640;
         SCREENHEIGHT = 480;
-        //ioctl(0, DCGET_GRAPH);
+        ioctl(0, DCGET_GRAPH);
 #ifdef __ia16__
         if (hwinit)
             vga_hwinit();
@@ -64,7 +66,7 @@ int graphics_open(char *modestr)
     case PAL_320x200x256:
         SCREENWIDTH = 320;
         SCREENHEIGHT = 200;
-        //ioctl(0, DCGET_GRAPH);
+        ioctl(0, DCGET_GRAPH);
         set_bios_mode(mode);
         break;
     default:
@@ -76,13 +78,13 @@ int graphics_open(char *modestr)
 
 void graphics_close(void)
 {
-        //ioctl(0, DCREL_GRAPH);
 #ifdef __ia16__
     if (hwinit)
         vga_hwterm();
     else
 #endif
         set_bios_mode(TEXT_MODE);
+    ioctl(0, DCREL_GRAPH);  /* allow console switching, restore text page */
 }
 
 #ifdef __WATCOMC__
