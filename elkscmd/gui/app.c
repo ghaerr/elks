@@ -44,6 +44,8 @@ void A_InitTomentPainter(void)
         return;
     }
     graphics_open(NULL);
+    posx = SCREENWIDTH / 2;
+    posy = SCREENHEIGHT / 2;
 
     DrawingApp.quit = false;
 
@@ -246,7 +248,8 @@ void A_GameLoop(void)
 int main(int argc, char* argv[])
 {
     // Check if one filename was provided
-    if (argc > 2 || strcmp(argv[1], "-h") == 0 || strcmp(argv[1], "--help") == 0) {
+    if (argc > 2 ||
+       (argc > 1 && (strcmp(argv[1], "-h") == 0 || strcmp(argv[1], "--help") == 0))) {
         printf("Usage: %s <bmp_filename>\n", argv[0]);
         return 1;
     }
