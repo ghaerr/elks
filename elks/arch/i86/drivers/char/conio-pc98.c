@@ -30,10 +30,19 @@ int conio_poll(void)
     int adata;
     int rdata;
 
+    char cdata_ah;
+
     cdata = bios_getchar();
-    adata = bios_getarrow();
-    rdata = bios_getroll();
-    return (rdata & 0xC000) | (adata & 0x3F00) | (cdata & 0x00FF);
+    cdata_ah = (cdata >> 8) & 0xFF;
+    if (cdata_ah >= 0x62 && cdata_ah < 0x6C) { /* Function keys */
+        adata = 0;
+        rdata = 0;
+    } else {
+        cdata &= 0xFF;
+        adata = bios_getarrow();
+        rdata = bios_getroll();
+    }
+    return (rdata & 0xC000) | (adata & 0x3F00) | cdata;
 }
 
 void conio_putc(byte_t c)
