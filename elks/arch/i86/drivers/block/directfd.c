@@ -313,6 +313,12 @@ static void DFPROC delay_loop(int cnt)
     while (cnt-- > 0) asm("nop");
 }
 
+/* for bioshd: BIOS floppy I/O while this driver has the controller fails */
+int df_in_use(void)
+{
+    return access_count;
+}
+
 static void invalidate_cache(void)
 {
     if (cache_drive != 255) debug_cache("INV%d ", cache_drive);
@@ -432,9 +438,17 @@ static void DFPROC floppy_on(int nr)
  */
 static void floppy_off(int nr)
 {
-    del_timer(&motor_off_timer[nr]);
-    motor_off_timer[nr].tl_expires = jiffies() + TIMEOUT_MOTOR_OFF;
-    add_timer(&motor_off_timer[nr]);
+    /* as the BIOS does, any access keeps every running motor on: with the
+     * two drives in turn, a motor going off cost 0.5 s to spin up again */
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        if (i != nr && !(running & (0x10 << i)))
+            continue;
+        del_timer(&motor_off_timer[i]);
+        motor_off_timer[i].tl_expires = jiffies() + TIMEOUT_MOTOR_OFF;
+        add_timer(&motor_off_timer[i]);
+    }
     DEBUG("flpOFF-\n");
 }
 
@@ -493,6 +507,7 @@ static void DFPROC setup_DMA(void)
              dma_addr = XMSADDR(req->rq_seg, req->rq_buffer);
         else dma_addr = LINADDR(req->rq_seg, req->rq_buffer);
     } else {
+        cache_drive = 255;              /* invalid while being read into */
         if (df_cache_seg >> 16)          /* XMS cache */
             dma_addr = df_cache_seg;
         else dma_addr = LINADDR(df_cache_seg, CACHE_OFF);
@@ -590,6 +605,15 @@ static void DFPROC bad_flp_intr(void)
  */
 static void DFPROC perpendicular_mode(unsigned char rate)
 {
+    /* conventional mode is the power-on default: send the command only to
+     * enter or leave perpendicular mode, as some controllers that answer the
+     * version command like an 82077 take PERPENDICULAR as invalid and then
+     * wait for their status to be read */
+    static unsigned char perp_on;
+
+    if (!(rate & 0x40) && !perp_on)
+        return;
+    perp_on = rate & 0x40;
     if (fdc_version >= FDC_TYPE_82077) {
         output_byte(FD_PERPENDICULAR);
         if (rate & 0x40) {
@@ -1095,7 +1119,8 @@ static void DFPROC floppy_ready(void)
         || (debug_changed && current_drive == 1)
 #endif
 #if CHECK_DIR_REG
-        || (fdc_version >= FDC_TYPE_8272PC_AT && (inb(FD_DIR) & 0x80))
+        /* no DIR register on a PC/XT, where reading it gives 0xFF */
+        || (fdc_version >= FDC_TYPE_8272PC_AT && (sys_caps & CAP_PC_AT) && (inb(FD_DIR) & 0x80))
 #endif
                                                 ) {
         /* first time through the FDC requires recalibrate in order to clear DIR,
@@ -1336,6 +1361,15 @@ static void INITPROC config_types(void)
 {
     unsigned int type_byte = CMOS_READ(0x10);
 
+    /* PC/XT class machines (also the Amstrad PC1512/1640 and the Olivetti
+     * M24) have no CMOS drive types, whatever port 0x70 answers: as many
+     * 720k drives as the BIOS equipment word has floppies. 720k reads 360k
+     * disks too: same sectors per track, heads, data rate and gap, and no
+     * double stepping */
+    if (!(sys_caps & CAP_PC_AT)) {
+        unsigned int equip = *(unsigned int __far *)_MK_FP(0x40, 0x10);
+        type_byte = !(equip & 1)? 0: (equip & 0xC0)? 0x33: 0x30;
+    }
     printk("df: CMOS ");
     base_type[0] = find_base(0, (type_byte >> 4) & 0x0F);
     if (type_byte & 0x0F) {
@@ -1462,6 +1496,17 @@ static void DFPROC floppy_deregister(void)
 #endif
     enable_irq(FLOPPY_IRQ);
     set_irq();
+    /* back to the power-on state for the BIOS, which may take over (root
+     * floppy fallback): a reset clears the FIFO and modes set here, a zero
+     * BIOS recalibrate status makes it recalibrate first */
+    outb(0x08, FD_DOR);
+    delay_loop(1000);
+    outb(0x0c, FD_DOR);
+    *(unsigned char __far *)_MK_FP(0x40, 0x3E) = 0;
+    if (sys_caps & CAP_PC_AT) {         /* and finds the data rate again */
+        *(unsigned char __far *)_MK_FP(0x40, 0x90) = 0;
+        *(unsigned char __far *)_MK_FP(0x40, 0x91) = 0;
+    }
 }
 
 /* Try to determine the floppy controller type; sets fdc_version global */

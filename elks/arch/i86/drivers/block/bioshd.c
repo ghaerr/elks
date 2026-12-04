@@ -320,6 +320,17 @@ static int bioshd_open(struct inode *inode, struct file *filp)
 
     if (!bioshd_initialized || target >= NUM_DRIVES || hdp->start_sect == NOPART)
         return -ENXIO;
+#ifdef CONFIG_BLK_DEV_FD
+    {   /* the direct floppy driver owns the FDC interrupt while open:
+         * BIOS floppy I/O would then fail or mix the track caches */
+        extern int df_in_use(void);
+        if (target >= DRIVE_FD0 && df_in_use()) {
+            printk("fd%d: busy, the df driver has the controller: use /dev/df%d\n",
+                target - DRIVE_FD0, target - DRIVE_FD0);
+            return -EBUSY;
+        }
+    }
+#endif
 
     if (++access_count[target] == 1) {
 #ifdef CONFIG_BLK_DEV_BFD
