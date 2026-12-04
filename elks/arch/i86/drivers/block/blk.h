@@ -43,6 +43,7 @@ struct blk_dev_struct {
 
 extern struct blk_dev_struct blk_dev[MAX_BLKDEV];
 extern void resetup_one_dev(struct gendisk *dev, int drive);
+extern int df_in_use(void);         /* direct floppy driver has the FDC */
 
 #ifdef MAJOR_NR
 
