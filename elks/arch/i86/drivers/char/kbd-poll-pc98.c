@@ -27,35 +27,41 @@ static void kbd_timer(int data)
 	else {
 	    dav = (dav >> 8) & 0xFF;
 
-	    if (dav & 0x4)
-	        dav = 'A';	/* up*/
-	    else if (dav & 0x20)
-	        dav = 'B';	/* down*/
-	    else if (dav & 0x10)
-	        dav = 'C';	/* right*/
-	    else if (dav & 0x8)
-	        dav = 'D';	/* left*/
-	    else if (dav & 0x80) {		/* Roll Down for PC-98 */
-	        dav = '5';	/* pgup*/
-	        extra = '~';
-	    }
-	    else if (dav & 0x40) {		/* Roll Up for PC-98 */
-	        dav = '6';	/* pgdn*/
-	        extra = '~';
-	    }
-	    else
-	        dav = 0;
+	    if (dav >= 0x62 && dav < 0x6C) { /* Function keys */
+	        dav = dav - 0x62 + 'a';
+	        Console_conin(033);
+	        Console_conin(dav);
+	    } else {
+	        if (dav & 0x4)
+	            dav = 'A';	/* up*/
+	        else if (dav & 0x20)
+	            dav = 'B';	/* down*/
+	        else if (dav & 0x10)
+	            dav = 'C';	/* right*/
+	        else if (dav & 0x8)
+	            dav = 'D';	/* left*/
+	        else if (dav & 0x80) {		/* Roll Down for PC-98 */
+	            dav = '5';	/* pgup*/
+	            extra = '~';
+	        }
+	        else if (dav & 0x40) {		/* Roll Up for PC-98 */
+	            dav = '6';	/* pgdn*/
+	            extra = '~';
+	        }
+	        else
+	            dav = 0;
 
-	    if (dav) {
-		Console_conin(033);
+	        if (dav) {
+		    Console_conin(033);
 #ifdef CONFIG_EMUL_ANSI
-		Console_conin('[');
+		    Console_conin('[');
 #endif
-		Console_conin(dav);
+		    Console_conin(dav);
 #ifdef CONFIG_EMUL_ANSI
-		if (extra)
-		    Console_conin(extra);
+		    if (extra)
+		        Console_conin(extra);
 #endif
+		}
 	    }
 	}
     }
