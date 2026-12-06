@@ -324,8 +324,7 @@ static int bioshd_open(struct inode *inode, struct file *filp)
     /* the direct floppy driver owns the FDC interrupt while open:
      * BIOS floppy I/O would then fail or mix the track caches */
     if (target >= DRIVE_FD0 && df_in_use()) {
-        printk("fd%d: busy, the df driver has the controller: use /dev/df%d\n",
-            target - DRIVE_FD0, target - DRIVE_FD0);
+        printk("fd%d: unavailable\n", target - DRIVE_FD0);
         return -EBUSY;
     }
 #endif

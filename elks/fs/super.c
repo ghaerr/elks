@@ -426,12 +426,6 @@ int sys_mount(char *dev_name, char *dir_name, int type, int flags)
     return retval;
 }
 
-#if defined(CONFIG_BLK_DEV_FD) && defined(CONFIG_BLK_DEV_BFD)
-#define DF_FALLBACK 1
-#else
-#define DF_FALLBACK 0
-#endif
-
 void mount_root(void)
 {
     struct file_system_type **fs_type;
@@ -453,10 +447,6 @@ void mount_root(void)
     if (retval) {
         printk("VFS: Unable to open root device %E (%D) %d\n",
             ROOT_DEV, ROOT_DEV, retval);
-#if DF_FALLBACK
-        if (ROOT_DEV == DEV_DF0)
-            goto use_bios;
-#endif
         halt();
     }
 
@@ -481,19 +471,6 @@ void mount_root(void)
         }
     } while (*(++fs_type) && !retval);
 
-#if DF_FALLBACK
-    /* the direct floppy driver could not read the root floppy, as on a
-     * controller it does not get on with: the same floppy through the BIOS,
-     * which closing df0 hands the controller back to */
-    if (ROOT_DEV == DEV_DF0) {
-        close_filp(d_inode, filp);
-  use_bios:
-        printk("VFS: df0 failed, using the BIOS floppy driver (fd0)\n");
-        ROOT_DEV = DEV_FD0;
-        d_inode->i_rdev = ROOT_DEV;
-        goto retry_floppy;
-    }
-#endif
 #if defined(CONFIG_BLK_DEV_BFD) || defined(CONFIG_BLK_DEV_FD)
     if (ROOT_DEV == DEV_FD0 || ROOT_DEV == DEV_DF0) {
         close_filp(d_inode, filp);
