@@ -157,7 +157,7 @@ save_regs:
 //      ds:[di] has IRQ number
 //
         movb    (%di),%al
-        cmpb    $IDX_SYSCALL,%al
+        cmpb    $0x80,%al
         jne     doirq
 /*
 !

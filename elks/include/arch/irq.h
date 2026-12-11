@@ -2,13 +2,6 @@
 #define __ARCH_8086_IRQ_H
 
 #ifdef __KERNEL__
-/* irq numbers >= 16 are hardware exceptions/traps or syscall */
-#define IDX_SYSCALL     16
-#define IDX_DIVZERO     17
-#define IDX_NMI         18
-#define IDX_NECV25_IBRK 19      /* NEC V25 specific IO Break Exception */
-#define NR_IRQS         20      /* = # IRQs plus special indexes above */
-
 #define INT_GENERIC  0  // use the generic interrupt handler (aka '_irqit')
 #define INT_SPECIFIC 1  // use a specific interrupt handler
 

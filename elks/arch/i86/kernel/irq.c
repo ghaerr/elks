@@ -29,73 +29,95 @@
 #include <arch/segment.h>
 #include <arch/seg286.h>
 
-/*
- * Irq index numbers >= 16 are used for hardware exceptions or syscall.
- * This allows handling of any of the 0..255 interrupts
- * including the 0..7 processor exceptions & traps.
+#if defined(CONFIG_ARCH_NECV25)
+#define NR_INTRS    0x14            /* catch INT 13h */
+#elif defined(CONFIG_PMODE_286)
+#define NR_INTRS    0x11            /* catch INT 10h */
+#else
+#define NR_INTRS    3               /* catch INT 0/2 (DIV0, NMI) */
+#endif
+
+#define MAX_TRAMP   (16+NR_INTRS)   /* # static trampolines allocated */
+
+/* Trampolines are called directly from the IDT or IVT with an index number (idx).
+ * Index numbers < 16 are IRQs used for hardware interrupts and PIC EOI sent before IRET.
+ * Otherwise, index is interrupt number + 16 for hardware exceptions or INT opcodes.
+ * This allows handling of all IRQs, interrupts and processor exceptions.
  */
-struct int_handler {
+struct trampoline {
     byte_t call;        /* CALLF opcode (9Ah) */
-    word_t proc;
-    word_t seg;
-    byte_t irq;         /* actually irq index number */
+    int_proc proc;      /* seg:proc to call (normally _irqit) */
+    seg_t seg;          /* always KERNEL_CS */
+    byte_t idx;         /* (0..15) -> irq number, 16+ -> intr number less 16 */
+    int_proc handler;   /* C handler called from do_irq() */
 } __attribute__ ((packed));
 
-static struct int_handler trampoline[NR_IRQS];
-static irq_handler irq_action[NR_IRQS];
+static struct trampoline trampoline[MAX_TRAMP];
+static struct trampoline syscall_trampoline;
 
 /* called by _irqit assembler hook after saving registers */
 void do_IRQ(int i, struct pt_regs *regs)
 {
-    irq_handler ih = irq_action [i];
+    irq_handler ih = (irq_handler)trampoline[i].handler;
     if (!ih)
         printk("Unexpected interrupt: %u\n", i);
-    else (*ih)(i, regs);
+    else (*ih)(i < 16? i: i-16, regs);
 }
 
 /* install interrupt vector to point to handler trampoline */
-static void int_handler_add(int irq, int vect, int_proc proc)
+static void int_handler_add(int intr, int vect, int_proc proc, int flag)
 {
-    struct int_handler *h;
+    struct trampoline *h;
+    flag_t flags;
 
-    h = &trampoline[irq];
-    h->call = 0x9A;         /* CALLF opcode */
-    h->proc = (word_t)proc;
-    h->seg  = KERNEL_CS;    /* resident kernel code segment */
-    h->irq  = irq;
+    save_flags(flags);
+    clr_irq();
+    if (intr == 0x80)       /* handle syscall intr outside of smaller trampoline array */
+        h = &syscall_trampoline;
+    else
+        h = &trampoline[intr];
+    if (flag == INT_SPECIFIC) {
+        h->proc = proc;             /* routine called directly from trampoline */
+        h->handler = 0;
+    } else {
+        h->proc = _irqit;
+        h->handler = proc;          /* C handler routine called from do_IRQ() */
+    }
+    h->call = 0x9A;                 /* CALLF opcode before seg:proc addr */
+    h->seg  = KERNEL_CS;            /* resident kernel code segment */
+    h->idx  = intr;
 #ifdef CONFIG_286_PMODE
     /* IDT gate runs the trampoline via the data-as-code alias (trampoline[] is data) */
     idt_gate_set(vect, (word_t)h, SEL_KDATA_EXEC, GATE_INT286);
 #else
     int_vector_set(vect, (word_t)h, kernel_ds);
 #endif
+    restore_flags(flags);
+}
+
+/* request an interrupt (not IRQ) */
+int request_intr(int intr, irq_handler handler, int hflag)
+{
+    int vec = intr;
+
+    if ((intr += 16) >= MAX_TRAMP)
+        return -EINVAL;
+    if (trampoline[intr].handler)
+        return -EBUSY;
+
+    int_handler_add(intr, vec, (int_proc)handler, hflag);
+    return 0;
 }
 
 /* request an IRQ from 0 to 15 */
 int request_irq(int irq, irq_handler handler, int hflag)
 {
-    int_proc proc;
-    flag_t flags;
-
     irq = remap_irq(irq);
     if (irq < 0 || !handler) return -EINVAL;
+    if (trampoline[irq].handler) return -EBUSY;
 
-    if (irq_action [irq]) return -EBUSY;
-
-    save_flags(flags);
-    clr_irq();
-
-    irq_action [irq] = handler;
-
-    if (hflag == INT_SPECIFIC)
-        proc = (int_proc) handler;
-    else
-        proc = _irqit;
-    int_handler_add(irq, irq_vector(irq), proc);
-
+    int_handler_add(irq, irq_vector(irq), (int_proc)handler, hflag);
     enable_irq(irq);
-    restore_flags(flags);
-
     return 0;
 }
 
@@ -106,19 +128,12 @@ int free_irq(int irq)
     irq = remap_irq(irq);
     if (irq < 0) return -EINVAL;
 
-    if (!irq_action[irq]) {
-        printk("Trying to free free IRQ%u\n",irq);
-        return -EINVAL;
-    }
     save_flags(flags);
     clr_irq();
-
     disable_irq(irq);
-    /* don't reset vector to 0:0, instead allow "unexpected interrupt" above */
-    /*int_vector_set(irq_vector(irq), 0, 0);*/
-    irq_action[irq] = NULL;
+    /* don't reset actual vector, instead allow "unexpected interrupt" above */
+    trampoline[irq].handler = NULL;
     restore_flags(flags);
-
     return 0;
 }
 
@@ -127,22 +142,13 @@ int free_irq(int irq)
  */
 void INITPROC irq_init(void)
 {
-    int_handler_add(IDX_SYSCALL, 0x80, _irqit); /* INT 80 for system calls */
+    int_handler_add(0x80, 0x80, _irqit, INT_GENERIC);   /* INT 80 for system calls */
 
-#if defined(CONFIG_ARCH_IBMPC) || defined(CONFIG_ARCH_PC98) || \
-    defined(CONFIG_ARCH_SOLO86) || defined(CONFIG_ARCH_SWAN) || \
-    defined(CONFIG_ARCH_NECV25)
-
-    irq_action[IDX_DIVZERO] = div0_handler;     /* INT 0 divide by 0/divide overflow */
-    int_handler_add(IDX_DIVZERO, 0x00, _irqit);
-
-    irq_action[IDX_NMI] = nmi_handler;          /* INT 2 non-maskable interrupt */
-    int_handler_add(IDX_NMI, 0x02, _irqit);
-#endif
+    request_intr(0, div0_handler, INT_GENERIC); /* INT 0 divide by 0/divide overflow */
+    request_intr(2, nmi_handler, INT_GENERIC);  /* INT 2 non-maskable interrupt */
 
 #if defined(CONFIG_ARCH_NECV25)
-    irq_action[IDX_NECV25_IBRK] = ibrk_handler;     /* INT 0x13 IO Break  */
-    int_handler_add(IDX_NECV25_IBRK, 0x13, _irqit);
+    request_intr(0x13, ibrk_handler, INT_GENERIC);  /* INT 0x13 IO Break  */
 #endif
 
 #if defined(CONFIG_TIMER_INT0F) || defined(CONFIG_TIMER_INT1C)
