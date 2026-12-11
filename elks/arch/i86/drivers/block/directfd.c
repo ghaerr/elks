@@ -438,10 +438,9 @@ static void DFPROC floppy_on(int nr)
  */
 static void floppy_off(int nr)
 {
-    /* as the BIOS does, any access keeps every running motor on: with the
-     * two drives in turn, a motor going off cost 0.5 s to spin up again */
     int i;
 
+    /* any access keeps every running motor on, as with the BIOS */
     for (i = 0; i < 2; i++) {
         if (i != nr && !(running & (0x10 << i)))
             continue;
@@ -508,7 +507,7 @@ static void DFPROC setup_DMA(void)
         else dma_addr = LINADDR(req->rq_seg, req->rq_buffer);
     } else {
         cache_drive = 255;              /* invalid while being read into */
-        if (df_cache_seg >> 16)          /* XMS cache */
+        if (df_cache_seg >> 16)         /* XMS cache */
             dma_addr = df_cache_seg;
         else dma_addr = LINADDR(df_cache_seg, CACHE_OFF);
     }
@@ -605,12 +604,9 @@ static void DFPROC bad_flp_intr(void)
  */
 static void DFPROC perpendicular_mode(unsigned char rate)
 {
-    /* conventional mode is the power-on default: send the command only to
-     * enter or leave perpendicular mode, as some controllers that answer the
-     * version command like an 82077 take PERPENDICULAR as invalid and then
-     * wait for their status to be read */
     static unsigned char perp_on;
 
+    /* handle 86Box emulator answering VERSION like 82077 but PERPENDICULAR as invalid */
     if (!(rate & 0x40) && !perp_on)
         return;
     perp_on = rate & 0x40;
@@ -1361,15 +1357,15 @@ static void INITPROC config_types(void)
 {
     unsigned int type_byte = CMOS_READ(0x10);
 
-    /* PC/XT class machines (also the Amstrad PC1512/1640 and the Olivetti
-     * M24) have no CMOS drive types, whatever port 0x70 answers: as many
-     * 720k drives as the BIOS equipment word has floppies. 720k reads 360k
-     * disks too: same sectors per track, heads, data rate and gap, and no
-     * double stepping */
+#ifdef CONFIG_ARCH_IBMPC
+    /* Handle PC/XT, Amstrad PC1512/1640 and Olivetti M24 w/no CMOS drive types.
+     * For these use BIOS equipment word as 720k floppies (works for 360k too).
+     */
     if (!(sys_caps & CAP_PC_AT)) {
         unsigned int equip = *(unsigned int __far *)_MK_FP(BIOSSEG, 0x10);
         type_byte = !(equip & 1)? 0: (equip & 0xC0)? 0x33: 0x30;
     }
+#endif
     printk("df: CMOS ");
     base_type[0] = find_base(0, (type_byte >> 4) & 0x0F);
     if (type_byte & 0x0F) {
@@ -1488,7 +1484,10 @@ static __u32 old_floppy_vec;
 
 static void DFPROC floppy_deregister(void)
 {
-    outb(0x0c, FD_DOR);         /* all motors off, enable IRQ and DMA */
+    outb(0x08, FD_DOR);         /* all motors off, reset FDC */
+    delay_loop(1000);
+    outb(0x0c, FD_DOR);         /* enable IRQ and DMA */
+
     clr_irq();
     free_irq(FLOPPY_IRQ);
 #ifndef CONFIG_286_PMODE    /* PM: IRQ via IDT; don't touch the real-mode IVT at seg 0 */
@@ -1496,17 +1495,13 @@ static void DFPROC floppy_deregister(void)
 #endif
     enable_irq(FLOPPY_IRQ);
     set_irq();
-    /* back to the power-on state for the BIOS, which may use the drive
-     * next (/dev/fdX): a reset clears the FIFO and modes set here, a zero
-     * BIOS recalibrate status makes it recalibrate first */
-    outb(0x08, FD_DOR);
-    delay_loop(1000);
-    outb(0x0c, FD_DOR);
-    *(unsigned char __far *)_MK_FP(BIOSSEG, 0x3E) = 0;
-    if (sys_caps & CAP_PC_AT) {         /* and finds the data rate again */
-        *(unsigned char __far *)_MK_FP(BIOSSEG, 0x90) = 0;
-        *(unsigned char __far *)_MK_FP(BIOSSEG, 0x91) = 0;
-    }
+
+#ifdef CONFIG_BLK_DEV_BFD
+    /* reset to power-on state in case BIOS FD driver used next */
+    *(unsigned char __far *)_MK_FP(BIOSSEG, 0x3E) = 0;      /* force recalibrate */
+    if (sys_caps & CAP_PC_AT)
+        *(unsigned short __far *)_MK_FP(BIOSSEG, 0x90) = 0; /* find data rate again */
+#endif
 }
 
 /* Try to determine the floppy controller type; sets fdc_version global */
