@@ -11,7 +11,7 @@
 
 #define DEBUG       0   /* =1 for CS:IP detail of fault */
 
-void div0_handler(int irq, struct pt_regs *regs)
+void div0_handler(int intr, struct pt_regs *regs)
 {
     if (intr_count > 1 /*|| current->t_regs.ss == KERNEL_DS*/) {
         /*
