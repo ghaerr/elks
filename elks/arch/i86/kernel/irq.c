@@ -65,7 +65,7 @@ void do_IRQ(int i, struct pt_regs *regs)
 }
 
 /* install interrupt vector to point to handler trampoline */
-static void int_handler_add(int intr, int vect, int_proc proc, int flag)
+static void install_trampoline(int intr, int vect, int_proc proc, int flag)
 {
     struct trampoline *h;
     flag_t flags;
@@ -105,7 +105,7 @@ int request_intr(int intr, irq_handler handler, int hflag)
     if (trampoline[intr].handler)
         return -EBUSY;
 
-    int_handler_add(intr, vec, (int_proc)handler, hflag);
+    install_trampoline(intr, vec, (int_proc)handler, hflag);
     return 0;
 }
 
@@ -116,7 +116,7 @@ int request_irq(int irq, irq_handler handler, int hflag)
     if (irq < 0 || !handler) return -EINVAL;
     if (trampoline[irq].handler) return -EBUSY;
 
-    int_handler_add(irq, irq_vector(irq), (int_proc)handler, hflag);
+    install_trampoline(irq, irq_vector(irq), (int_proc)handler, hflag);
     enable_irq(irq);
     return 0;
 }
@@ -138,11 +138,11 @@ int free_irq(int irq)
 }
 
 /*
- *  IRQ setup.
+ *  IRQ and interrupt vector setup.
  */
 void INITPROC irq_init(void)
 {
-    int_handler_add(0x80, 0x80, _irqit, INT_GENERIC);   /* INT 80 for system calls */
+    install_trampoline(0x80, 0x80, _irqit, INT_GENERIC);  /* INT 80 for system calls */
 
     request_intr(0, div0_handler, INT_GENERIC); /* INT 0 divide by 0/divide overflow */
     request_intr(2, nmi_handler, INT_GENERIC);  /* INT 2 non-maskable interrupt */

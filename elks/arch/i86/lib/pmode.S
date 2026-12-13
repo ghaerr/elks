@@ -49,31 +49,51 @@ pm_cs:
         pop     %bp
         ret                     // return (in PM) to gdt_init -> crt0 -> start_kernel
 
-// Exception/fault catch + reporter
-// gdt_init() points IDT 0..31 at pm_fault_panic + vec*8 and the rest at pm_fault_panic2.
-// Each stub pushes its vector then jumps to the common reporter, which prints
-// "EXC=<vecnum>-<errcode>-<IP>-<CS>-<FLAGS>-<rest of stack[0..4]>" on COM1 and halts.
-// <num> is the exception number: #DF=08, #TS=0A, #NP=0B, #SS=0C, #GP=0D.
-// Faulting CS will be known selector number: CODE 0008, DATA 0010, FTEXT 0018.
+// PM default CPU exception vectors
+// IDT vectors 0..31 point to pm_fault_vector + vec*8, the rest to pm_fault_vector32.
+// Each stub pushes its vector then jumps to the C pm_fault_panic reporter.
 
         .balign 2
         .global pm_fault_vector
-        .extern pm_exception_handler
-pm_fault_vector:
+        .extern pm_fault_panic
+        .extern istack
+pm_fault_vector:                // first 32 IDT entries report vector numbers 0..31
         .set    fltv, 0
-        .rept   32              // first 32 IDT entries report vector numbers 0..31
-        pushw   $fltv
-        jmp     pm_fault_common
-        nop; nop; nop;          // each entry is 5 bytes code + 3 bytes NOP
+        .rept   32
+        .if fltv == 8 || (fltv >= 10 && fltv <= 14) || fltv == 17
+        nop; nop                // exceptions with an error word already pushed on stack
+        .else
+        push    $0
+        .endif
+        push    $fltv
+        .byte   0xe9            // jmp pm_fault
+        .word   pm_fault - (. + 2)
+        nop
         .set    fltv, fltv + 1
         .endr
-        pushw   $0x00FF         // remainder vectors >= 32 report vector 255
-pm_fault_common:
-        push    %es             // save ES & DS for display in case of bad segment
-        push    %ds             // register load or limit/protection violation,
-        push    $SEL_KDATA      // then load valid DS for C handler
-        pop     %ds
-        call    pm_exception_handler
+pm_fault_vector32:              // IDT entries 32+ all point here
+        push    $0
+        push    $0xFFFF         // remainder vectors report vector FFFF
+pm_fault:
+        push    %es
+        push    %ds
+        mov     %sp,%bx         // SS:SP -> CX:BX
+        mov     %ss,%cx
+        mov     %cx,%es         // save fault stack segment
+        mov     $SEL_KDATA,%ax  // KERNEL_DS
+        mov     %ax,%ds
+        mov     %ax,%ss         // switch to interrupt stack forces SS = DS CLI, no return
+        mov     $istack,%sp
+        // push arguments to C pm_fault_panic reporter function
+        push    %es:12(%bx)     // flags
+        push    %es:10(%bx)     // CS
+        push    %es:8(%bx)      // IP
+        push    %es:6(%bx)      // error
+        push    %es:4(%bx)      // vector
+        push    %es:2(%bx)      // original ES
+        push    %es:(%bx)       // original DS
+        mov     %ax,%es
+        call    pm_fault_panic
         // no return
 
 // send AL to COM1. Used as early_putchar before console init.

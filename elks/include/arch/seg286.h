@@ -74,18 +74,19 @@ struct dtr {
 
 /* ---- HAL hooks (implemented in pmode.c and pmode.S) ---- */
 
-/* The ELKS PM Interupt Descriptor Table uses the same physical memory as
+/* The ELKS PM Interrupt Descriptor Table uses the same physical memory as
  * the real mode Interrupt Vector Table, except that the IDT uses 8 bytes/entry
  * whereas the IVT uses just 4. Thus, only the first 128 entries will fit into
  * the original IVT locations before extending into the BIOS Data Area starting
  * at physical address 0x400.
  * NOTE: MAX_IDT_ENTRIES > 128 uses 8 bytes of the BDA per additional entry!
  */
-#define MAX_IDT_ENTRIES 129     /* 0..NR_IRQS required, needs 129 for 0x80 syscall */
+#define MAX_IDT_ENTRIES 129     /* 0..NR_INTRS required, needs 129 for 0x80 syscall */
 
 void pm_early_init(void);       /* build early CS, DS and .fartext GDT selector enries */
-void pm_fault_vector(void);     /* PM exception handler: display info and halt */
-void pm_exception_handler(int arg); /* display exception info and panic */
+void pm_fault_vector(void);     /* PM default exception vectors: display info and halt */
+void pm_fault_panic(unsigned ds, unsigned es, unsigned vec, unsigned err,
+                    unsigned ip, unsigned cs, unsigned flags);
 
 /* load GDTR and IDTR, set PM via SMSW/LMSW, reload CS */
 void enable_protected_mode(struct dtr *gdtr, struct dtr *idtr);
