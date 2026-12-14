@@ -27,8 +27,6 @@
 #define SEL_VIDEO       SEG_VIDEO      /* CGA/EGA/VGA text video memory at B800 */
 #define SEL_GRAPHICS    SEG_GRAPHICS   /* EGA/VGA graphics video memory at A000 */
 
-#define GDT_SIZE        ((unsigned)(MAX_GDT_ENTRIES << 3))
-
 /*
  * Protected mode selector vs real mode segment definitions and macros
  */

@@ -64,14 +64,13 @@ void desc_chaccess(sel_t sel, byte_t access)
 sel_t desc_alloc(addr_t base, seloff_t limit, byte_t access)
 {
     struct gdt_entry __far *d;
-    sel_t i, sel = 0;
-    int scanned;
+    sel_t i, scanned, sel = 0;
     flag_t flags;
 
     save_flags(flags);  /* may be called at interrupt time through xms_fmemcpy */
     clr_irq();
     i = next_dyn;
-    for (scanned = 0; scanned < MAX_GDT_ENTRIES - (SEL_FIRST_DYN >> 3); scanned++) {
+    for (scanned = 0; scanned < GDT_SIZE - SEL_FIRST_DYN; scanned += 8) {
         d = _MK_FP(sel_gdt, i);
         if (d->access == 0) {
             sel = desc_set(i, base, limit, access);
@@ -179,7 +178,7 @@ void pm_early_init(void)
      * entering PM.
      */
     sel_gdt = kernel_ds + 0x1000;
-    fmemsetw(0, sel_gdt, 0, GDT_SIZE >> 1);
+    fmemsetw(0, sel_gdt, 0, (unsigned)GDT_SIZE >> 1);
 
     //desc_set(SEL_NULL, 0, 0, 0);
     desc_set(SEL_KCODE, (addr_t)kernel_cs << 4, (unsigned)_endtext, DESC_KCODE);
@@ -207,7 +206,7 @@ void pm_early_init(void)
      * bytes of the BDA contain the port addresses of COM1-COM4, which aren't used
      * by ELKS setupb/setupw anyways.
      */
-    desc_set(SEL_IDT, 0, MAX_IDT_ENTRIES * 8, DESC_KDATA);
+    desc_set(SEL_IDT, 0, MAX_IDT_ENTRIES << 3, DESC_KDATA);
     desc_set(SEL_GDT, (addr_t)sel_gdt << 4, GDT_SIZE, DESC_KDATA);
 
     /* initialize IVT using real mode sel_idt segment 0 to fault-catch stubs */

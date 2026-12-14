@@ -230,7 +230,7 @@ static void INITPROC early_kernel_init(void)
     heapofs = setup_arch();         /* sets membase and memend globals */
     heap_add((void *)heapofs, heapsize);
 #ifdef CONFIG_286_PMODE
-    membase += GDT_SIZE >> 4;       /* skip GDT table at kernel_ds + 0x1000 */
+    membase += (unsigned)GDT_SIZE >> 4; /* skip GDT table at kernel_ds + 0x1000 */
 #endif
     //memend = 256 << 6;            /* force early XMS allocations in PM */
     dmesg_init();                   /* may decrease memend */
