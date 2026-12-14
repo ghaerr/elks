@@ -21,8 +21,7 @@ void _irqit (void);
 void int_vector_set(unsigned int vect, word_t proc, seg_t seg);
 void idle_halt(void);
 
-void div0_handler(int irq, struct pt_regs *regs);
-void nmi_handler(int irq, struct pt_regs *regs);
+void fault_handler(int irq, struct pt_regs *regs);
 void ibrk_handler(int irq, struct pt_regs *regs); /* NEC V25 specific IO Break handler */
 
 /* irq-8259.c, irq-8018x.c, irq-necv25.c */

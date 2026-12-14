@@ -36,7 +36,7 @@ include $(BASEDIR)/Makefile-rules
 # Objects to be compiled.
 
 OBJS  = strace.o irq.o irqtab.o process.o \
-		entry.o signal.o timer.o softirq.o divzero.o nmi.o
+		entry.o signal.o timer.o softirq.o fault.o
 
 ifeq ($(CONFIG_ARCH_IBMPC), y)
 OBJS += irq-8259.o reset-ibm.o timer-8254.o
