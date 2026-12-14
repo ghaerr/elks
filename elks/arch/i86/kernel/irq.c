@@ -31,7 +31,7 @@
 
 #if defined(CONFIG_ARCH_NECV25)
 #define NR_INTRS    0x14            /* catch INT 13h */
-#elif defined(CONFIG_PMODE_286)
+#elif defined(CONFIG_286_PMODE)
 #define NR_INTRS    0x11            /* catch INT 10h */
 #else
 #define NR_INTRS    3               /* catch INT 0/2 (DIV0, NMI) */
@@ -142,13 +142,20 @@ int free_irq(int irq)
  */
 void INITPROC irq_init(void)
 {
+    int intr;
+
     install_trampoline(0x80, 0x80, _irqit, INT_GENERIC);  /* INT 80 for system calls */
 
-    request_intr(0, div0_handler, INT_GENERIC); /* INT 0 divide by 0/divide overflow */
-    request_intr(2, nmi_handler, INT_GENERIC);  /* INT 2 non-maskable interrupt */
+    /* handle INT 0 - INT 7 exceptions (DIV0, NMI, etc) */
+    for (intr = 0; intr <= 7; intr++)
+        request_intr(intr, fault_handler, INT_GENERIC);
+
+#ifdef CONFIG_286_PMODE
+    request_intr(0x10, fault_handler, INT_GENERIC);     /* BIOS INT 10h called in PM */
+#endif
 
 #if defined(CONFIG_ARCH_NECV25)
-    request_intr(0x13, ibrk_handler, INT_GENERIC);  /* INT 0x13 IO Break  */
+    request_intr(0x13, ibrk_handler, INT_GENERIC);      /* INT 0x13 IO Break  */
 #endif
 
 #if defined(CONFIG_TIMER_INT0F) || defined(CONFIG_TIMER_INT1C)
