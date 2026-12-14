@@ -206,7 +206,7 @@ void pm_early_init(void)
      * bytes of the BDA contain the port addresses of COM1-COM4, which aren't used
      * by ELKS setupb/setupw anyways.
      */
-    desc_set(SEL_IDT, 0, MAX_IDT_ENTRIES << 3, DESC_KDATA);
+    desc_set(SEL_IDT, 0, MAX_IDT_ENTRIES * 8, DESC_KDATA);
     desc_set(SEL_GDT, (addr_t)sel_gdt << 4, GDT_SIZE, DESC_KDATA);
 
     /* initialize IVT using real mode sel_idt segment 0 to fault-catch stubs */
