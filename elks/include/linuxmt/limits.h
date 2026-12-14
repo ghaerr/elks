@@ -27,7 +27,7 @@
 #define MAX_SEGS        5       /* Maximum number of application code/data segments */
 
 /* protected mode */
-#define MAX_GDT_ENTRIES 0x1800  /* = 6144 * 8 = 0xC000 =48K GDT table size */
+#define GDT_SIZE        0xB810  /* B800+10, =47120 GDT table size, must be mult of 0x10 */
 
 /* buffers */
 #define NR_MAPBUFS      8       /* Number of internal L1 buffers */
