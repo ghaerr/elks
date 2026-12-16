@@ -32,7 +32,6 @@ void Console_conin(unsigned char Key)
         chq_addch(&ttyp->inq, Key);
 }
 
-#ifdef CONFIG_EMUL_ANSI
 static void Console_gotoxy(Console * C, int x, int y)
 {
     int xp = x;
@@ -252,7 +251,6 @@ static void esc_char(Console * C, int c)
     }
     C->fsm = std_char;
 }
-#endif
 
 /* Normal character processing */
 static void std_char(Console * C, int c)
@@ -286,11 +284,9 @@ static void std_char(Console * C, int c)
         C->cx = 0;
         break;
 
-#ifdef CONFIG_EMUL_ANSI
     case ESC:
         C->fsm = esc_char;
         break;
-#endif
 
     default:
         if (C->XN) {

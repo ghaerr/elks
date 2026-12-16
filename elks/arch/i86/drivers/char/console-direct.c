@@ -77,11 +77,9 @@ struct console {
     unsigned int crtc_home;     /* home CRTC start (chars) of this VC's page */
     unsigned int page_words;    /* words in this VC's scroll ring, 0=stock path */
 #endif
-#ifdef CONFIG_EMUL_ANSI
     int savex, savey;           /* saved cursor position */
     unsigned char *parmptr;     /* ptr to params */
     unsigned char params[MAXPARMS];     /* ANSI params */
-#endif
 };
 typedef struct console Console;
 
@@ -104,12 +102,6 @@ static struct wait_queue glock_wait;
 
 unsigned int VideoSeg = VIDEOSEG;
 int kraw;
-
-#ifdef CONFIG_EMUL_ANSI
-#define TERM_TYPE " emulating ANSI "
-#else
-#define TERM_TYPE " dumb "
-#endif
 
 static void std_char(Console *, int);
 
@@ -270,10 +262,7 @@ void INITPROC console_init(void)
         C->Width = Width;
         C->Height = Height;
         C->crtc_base = boot_crtc;
-
-#ifdef CONFIG_EMUL_ANSI
         C->savex = C->savey = 0;
-#endif
 #if VC_USE_RAM_BUFFER
         /* Background VCs in RAM-buffer mode start with cleared screens.
          * The foreground VC's video memory is left alone to preserve printk() output.
@@ -286,7 +275,7 @@ void INITPROC console_init(void)
 
     kbd_init();
 
-    printk("Direct console, %s kbd %ux%u"TERM_TYPE"(%d virtual consoles%s)\n",
+    printk("Direct console, %s kbd %ux%u (%d virtual ANSI consoles%s)\n",
            kbd_name, Width, Height, NumConsoles,
            UseRambuf ? ", RAM-buffered" : "");
 }
@@ -349,9 +338,7 @@ void INITPROC console_init(void)
                 PositionCursor(C);
             }
 #endif
-#ifdef CONFIG_EMUL_ANSI
             C->savex = C->savey = 0;
-#endif
             NumConsoles++;
             if (i) DisplayCursor(C, 0);
             C++;
@@ -363,7 +350,7 @@ void INITPROC console_init(void)
     VideoSeg = Visible[0]->vseg;
 
     kbd_init();
-    printk("Direct console %s kbd"TERM_TYPE"(%d screens, %d consoles)\n",
+    printk("Direct console %s kbd (%d screens, %d ANSI consoles)\n",
         kbd_name, screens, NumConsoles);
     for (i = 0; i < NumConsoles; ++i) {
         debug("/dev/tty%d, %s, %ux%u\n", i + 1, type_string[Con[i].type], Con[i].Width, Con[i].Height);

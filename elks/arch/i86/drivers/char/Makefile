@@ -121,7 +121,7 @@ KeyMaps/keymaps.h:
 
 console-direct.o: console.c direct-ibmpc.c direct-amstrad.c
 
-console-direct-pc98.o: console.c
+console-direct-pc98.o: console.c direct-pc98.c
 
 console-bios.o: console.c
 

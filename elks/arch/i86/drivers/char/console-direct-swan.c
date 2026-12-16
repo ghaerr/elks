@@ -63,11 +63,9 @@ struct console {
     void (*fsm)(Console *, int);
     unsigned int font_ofs;      /* font offset */
     unsigned int vseg;       /* screen segment */
-#ifdef CONFIG_EMUL_ANSI
     int savex, savey;           /* saved cursor position */
     unsigned char *parmptr;     /* ptr to params */
     unsigned char params[MAXPARMS];     /* ANSI params */
-#endif
 };
 
 static Console *glock;
@@ -78,12 +76,6 @@ static int NumConsoles;
 
 int Current_VCminor;
 int kraw;
-
-#ifdef CONFIG_EMUL_ANSI
-#define TERM_TYPE " emulating ANSI "
-#else
-#define TERM_TYPE " dumb "
-#endif
 
 static void std_char(Console *, int);
 
@@ -182,7 +174,6 @@ static void ScrollUp(Console * C, int y)
     ClearRange(C, 0, MaxRow, MaxCol, MaxRow);
 }
 
-#ifdef CONFIG_EMUL_ANSI
 static void ScrollDown(Console * C, int y)
 {
     int vp;
@@ -198,7 +189,6 @@ static void ScrollDown(Console * C, int y)
     }
     ClearRange(C, 0, y, C->Width - 1, y);
 }
-#endif
 
 /* shared console routines*/
 #include "console.c"
@@ -318,23 +308,15 @@ void INITPROC console_init(void)
         C->vseg = (low_mem_ofs >> 4);
         C->font_ofs = font_ofs;
         C->attr = A_DEFAULT;
+        C->savex = C->savey = 0;
+        C->Height = 18;
 #ifdef HALFWIDTH_FONT
         C->Width = 56;
-#else
-        C->Width = 28;
-#endif
-        C->Height = 18;
-
-#ifdef CONFIG_EMUL_ANSI
-        C->savex = C->savey = 0;
-#endif
-
-#ifdef HALFWIDTH_FONT
         ClearRange(C, 0, 0, 57, 31);
 #else
+        C->Width = 28;
         ClearRange(C, 0, 0, 27, 31);
 #endif
-
         C++;
     }
 
@@ -342,6 +324,6 @@ void INITPROC console_init(void)
 
     kbd_init();
 
-    printk("Direct console, %s kbd %ux%u"TERM_TYPE"(%d virtual consoles)\n",
+    printk("Direct console, %s kbd %ux%u (%d virtual ANSI consoles)\n",
            kbd_name, Visible[0]->Width, Visible[0]->Height, NumConsoles);
 }

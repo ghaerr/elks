@@ -285,7 +285,6 @@ static void ScrollUp(Console * C, int y)
     ClearRange(C, 0, MaxRow, MaxCol, MaxRow);
 }
 
-#ifdef CONFIG_EMUL_ANSI
 static void ScrollDown(Console * C, int y)
 {
     int vp;
@@ -306,7 +305,6 @@ static void ScrollDown(Console * C, int y)
     }
     ClearRange(C, 0, y, C->Width - 1, y);
 }
-#endif
 
 /*
  * The Amstrad BIOS itself scrolls by moving the CRTC start address, so the
