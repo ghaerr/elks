@@ -28,19 +28,6 @@
 # ------------- ----------------------------------------------------------
 #
 # ia16 builds
-cmdr/build/cmdr                            ::bin/cmdr             :cmdr
-cmdr/USAGE.TXT                             ::lib/cmdr/usage.txt   :cmdr
-scrcap/build/scrcap                        ::bin/scrcap           :scrcap
-scrcap/USAGE.TXT                           ::lib/scrcap/usage.txt :scrcap
-ELKSWeb/build/elksweb                      ::bin/elksweb          :elksweb
-ELKSWeb/build/nanox/webnx                  ::bin/webnx            :elksweb
-ELKSWeb/build/runtime/lib/web/chart.gif    ::lib/web/chart.gif    :elksweb
-ELKSWeb/build/runtime/lib/web/color.htm    ::lib/web/color.htm    :elksweb
-ELKSWeb/build/runtime/lib/web/elksweb.gif  ::lib/web/elksweb.gif  :elksweb
-ELKSWeb/build/runtime/lib/web/elkswebc.gif ::lib/web/elkswebc.gif :elksweb
-ELKSWeb/build/runtime/lib/web/keys.htm     ::lib/web/keys.htm     :elksweb
-ELKSWeb/build/runtime/lib/web/webnx.gif    ::lib/web/webnx.gif    :elksweb
-ELKSWeb/build/runtime/lib/web/welcome.htm  ::lib/web/welcome.htm  :elksweb
 microwindows/src/bin/nano-x                         :nanox  :1232c :1440k
 microwindows/src/bin/nxcalc                         :nanox  :1232c :1440k
 microwindows/src/bin/nxclock                        :nanox  :1232c :1440k
@@ -56,23 +43,34 @@ microwindows/src/bin/nxdsktop                       :nanox  :1232c
 microwindows/src/bin/nxjpeg                         :nanox  :1232c
 microwindows/src/bin/nxmsg                          :nanox  :1232c
 microwindows/src/bin/nxselect                       :nanox  :1232c
-microwindows/src/demos/nanox/images/girl1.jpg ::root/girl1.jpg :nanox
-microwindows/src/demos/nanox/images/earth.jpg ::root/earth.jpg :nanox
+microwindows/src/demos/nanox/images/girl1.jpg ::lib/girl1.jpg :nanox
+microwindows/src/demos/nanox/images/earth.jpg ::lib/earth.jpg :nanox
 dflat/memopad                                       :dflat              :2880k
-Gem-elks/build/bin/gem                              :gem
-Gem-elks/build/bin/gemdesk                          :gem
-Gem-elks/build/bin/gemclock                         :gem
-Gem-elks/build/bin/gemcalc                          :gem
-Gem-elks/build/bin/gemview                          :gem
-Gem-elks/build/bin/gemirc                           :gem
-Gem-elks/assets/lib/gemsys/gem.rsc ::lib/gemsys/gem.rsc	:gem
+ELKSWeb/build/elksweb                      ::bin/elksweb          :elksweb
+ELKSWeb/build/nanox/webnx                  ::bin/webnx            :elksweb
+ELKSWeb/build/runtime/lib/web/chart.gif    ::lib/web/chart.gif    :elksweb
+ELKSWeb/build/runtime/lib/web/color.htm    ::lib/web/color.htm    :elksweb
+ELKSWeb/build/runtime/lib/web/elksweb.gif  ::lib/web/elksweb.gif  :elksweb
+ELKSWeb/build/runtime/lib/web/elkswebc.gif ::lib/web/elkswebc.gif :elksweb
+ELKSWeb/build/runtime/lib/web/keys.htm     ::lib/web/keys.htm     :elksweb
+ELKSWeb/build/runtime/lib/web/webnx.gif    ::lib/web/webnx.gif    :elksweb
+ELKSWeb/build/runtime/lib/web/welcome.htm  ::lib/web/welcome.htm  :elksweb
+cmdr/build/cmdr                            ::bin/cmdr             :cmdr
+scrcap/build/scrcap                        ::bin/scrcap           :scrcap
+Gem-elks/build/bin/gem                                          :gem
+Gem-elks/build/bin/gemdesk                                      :gem
+Gem-elks/build/bin/gemclock                                     :gem
+Gem-elks/build/bin/gemcalc                                      :gem
+Gem-elks/build/bin/gemview                                      :gem
+Gem-elks/build/bin/gemirc                                       :gem
+Gem-elks/assets/lib/gemsys/gem.rsc     ::lib/gemsys/gem.rsc     :gem
 Gem-elks/assets/lib/gemsys/desktop.rsc ::lib/gemsys/desktop.rsc	:gem
 Gem-elks/assets/lib/gemsys/desktop.inf ::lib/gemsys/desktop.inf	:gem
-Gem-elks/assets/lib/gemsys/deskhi.icn ::lib/gemsys/deskhi.icn	:gem
-Gem-elks/assets/lib/gemsys/desklo.icn ::lib/gemsys/desklo.icn	:gem
-Gem-elks/assets/lib/gemsys/sysfont.08 ::lib/gemsys/sysfont.08	:gem
-Gem-elks/assets/lib/gemsys/sysfont.14 ::lib/gemsys/sysfont.14	:gem
-Gem-elks/assets/lib/gemsys/sysfont.16 ::lib/gemsys/sysfont.16	:gem
+Gem-elks/assets/lib/gemsys/deskhi.icn  ::lib/gemsys/deskhi.icn	:gem
+Gem-elks/assets/lib/gemsys/desklo.icn  ::lib/gemsys/desklo.icn	:gem
+Gem-elks/assets/lib/gemsys/sysfont.08  ::lib/gemsys/sysfont.08	:gem
+Gem-elks/assets/lib/gemsys/sysfont.14  ::lib/gemsys/sysfont.14	:gem
+Gem-elks/assets/lib/gemsys/sysfont.16  ::lib/gemsys/sysfont.16	:gem
 # sample ELKS OWC/C86 files
 ../elkscmd/basic/basic.os2                          :owc                :2880k
 ../elkscmd/fsck_dos/fsck-dos.os2                    :owc                :2880k
@@ -93,15 +91,16 @@ elks-viewer/bmpview                                 :elksviewer
 zlib/gzip                                           :gzip
 zlib/untgz                                          :gzip
 lua/lua                                             :lua
-lua/testes/drawcube.lua ::root/drawcube.lua         :lua
+lua/testes/drawcube.lua ::lib/drawcube.lua          :lua
 bobcat/src/bobcat                                   :bobcat
-bobcat/lynx.cfg ::etc/lynx.cfg                      :bobcat
+bobcat/lynx.cfg         ::etc/lynx.cfg              :bobcat
 kilomacs/emacs                                      :kilomacs
-elksmoria/moria                                     :elksmoria
-elksmoria/elks/morifile/license ::lib/moria/license :elksmoria
+elksmoria/moria                                       :elksmoria
 elksmoria/elks/morifile/newselks ::lib/moria/newselks :elksmoria
 elksmoria/elks/morifile/origcmds ::lib/moria/origcmds :elksmoria
 elksmoria/elks/morifile/roglcmds ::lib/moria/roglcmds :elksmoria
+# 8018X/NEC V25
+../elkscmd/romprg/romprg                            :romprg
 # C86 devkit and header files
 #8086-toolchain/elks-bin/make                                        :1440k
 8086-toolchain/elks-bin/make        ::usr/bin/make
@@ -171,4 +170,3 @@ elksmoria/elks/morifile/roglcmds ::lib/moria/roglcmds :elksmoria
 8086-toolchain/examples/graphics.h  ::usr/src
 8086-toolchain/examples/showfont.s  ::usr/src
 8086-toolchain/examples/vga-4bp.s   ::usr/src
-../elkscmd/romprg/romprg           :romprg
