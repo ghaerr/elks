@@ -294,9 +294,7 @@ static void keyboard_irq(int irq, struct pt_regs *regs)
 	    mode &= 0x3F;
 	    if (mode) {
 		Console_conin(ESC);
-#ifdef CONFIG_EMUL_ANSI
 		Console_conin('[');
-#endif
 	    }
 	    /* Up=0x37 -> ESC [ A, Down=0x38 -> ESC [ B, etc*/
 	    Console_conin(mode + 10);
@@ -377,10 +375,9 @@ static void keyboard_irq(int irq, struct pt_regs *regs)
 	if ((ModeState & (CTRL|ALT)) == CTRL)
 	    key &= 0x1F;	/* CTRL-.. */
 
-#ifdef CONFIG_EMUL_ANSI
 	/* Step 7: Convert octal 0260-0277 values to ANSI escape sequences*/
 	code = mode = 0;
-	switch (key) {					/* FIXME need octal func key list*/
+	switch (key) {					/* FIXME need octal fnkey list*/
 	case 0270: code = 'A'; break;			/* up*/
 	case 0262: code = 'B'; break;			/* down*/
 	case 0266: code = 'C'; break;			/* right*/
@@ -400,7 +397,6 @@ static void keyboard_irq(int irq, struct pt_regs *regs)
 		Console_conin(mode);
 	    return;
 	}
-#endif
 	Console_conin(key);
     }
 }

@@ -63,11 +63,9 @@ struct console {
     void (*fsm)(Console *, int);
     unsigned int vseg;		/* vram for this console page */
     unsigned int vseg_offset;	/* vram offset of vseg for this console page */
-#ifdef CONFIG_EMUL_ANSI
     int savex, savey;		/* saved cursor position */
     unsigned char *parmptr;	/* ptr to params */
     unsigned char params[MAXPARMS];	/* ANSI params */
-#endif
 };
 
 static Console *glock;
@@ -80,12 +78,6 @@ int Current_VCminor;
 int kraw;
 unsigned VideoSeg;
 unsigned AttributeSeg;
-
-#ifdef CONFIG_EMUL_ANSI
-#define TERM_TYPE " emulating ANSI "
-#else
-#define TERM_TYPE " dumb "
-#endif
 
 static void std_char(Console *, int);
 
@@ -174,7 +166,6 @@ static void ScrollUp(Console * C, int y)
     ClearRange(C, 0, MaxRow, MaxCol, MaxRow);
 }
 
-#ifdef CONFIG_EMUL_ANSI
 static void ScrollDown(Console * C, int y)
 {
     __u16 *vp;
@@ -190,7 +181,6 @@ static void ScrollDown(Console * C, int y)
     }
     ClearRange(C, 0, y, MaxCol, y);
 }
-#endif
 
 /* shared console routines*/
 #include "console.c"
@@ -252,12 +242,7 @@ void INITPROC console_init(void)
 	C->vseg_offset = i * PageSizeW;
 	C->vseg = VideoSeg + (C->vseg_offset >> 3);
 	C->attr = A_DEFAULT;
-
-#ifdef CONFIG_EMUL_ANSI
-
 	C->savex = C->savey = 0;
-
-#endif
 
 	/* Do not erase early printk() */
 	/* ClearRange(C, 0, C->cy, MaxCol, MaxRow); */
@@ -267,6 +252,6 @@ void INITPROC console_init(void)
 
     kbd_init();
 
-    printk("Direct console, %s kbd %ux%u"TERM_TYPE"(%d virtual consoles)\n",
+    printk("Direct console, %s kbd %ux%u (%d virtual ANSI consoles)\n",
 	   kbd_name, Con[0].Width, Con[0].Height, NumConsoles);
 }

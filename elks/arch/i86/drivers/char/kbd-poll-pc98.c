@@ -53,14 +53,10 @@ static void kbd_timer(int data)
 
 	        if (dav) {
 		    Console_conin(033);
-#ifdef CONFIG_EMUL_ANSI
 		    Console_conin('[');
-#endif
 		    Console_conin(dav);
-#ifdef CONFIG_EMUL_ANSI
 		    if (extra)
 		        Console_conin(extra);
-#endif
 		}
 	    }
 	}

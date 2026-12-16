@@ -55,11 +55,9 @@ struct console {
     unsigned char color;        /* fg/bg attr */
     void (*fsm)(Console *, int);
     int pageno;                 /* video ram page # */
-#ifdef CONFIG_EMUL_ANSI
     int savex, savey;           /* saved cursor position */
     unsigned char *parmptr;     /* ptr to params */
     unsigned char params[MAXPARMS];     /* ANSI params */
-#endif
 };
 
 static Console *glock;
@@ -69,12 +67,6 @@ static Console Con[MAX_CONSOLES];
 static int NumConsoles = MAX_CONSOLES;
 static int kraw;
 static int Current_VCminor;
-
-#ifdef CONFIG_EMUL_ANSI
-#define TERM_TYPE " emulating ANSI "
-#else
-#define TERM_TYPE " dumb "
-#endif
 
 static void std_char(Console *, int);
 
@@ -137,12 +129,10 @@ static void ScrollUp(Console * C, int y)
     scroll(C, 1, 0, y, C->Width - 1, C->Height - 1);
 }
 
-#ifdef CONFIG_EMUL_ANSI
 static void ScrollDown(Console * C, int y)
 {
     scroll(C, -1, 0, y, C->Width - 1, C->Height - 1);
 }
-#endif
 
 /* shared console routines*/
 #include "console.c"
@@ -195,12 +185,7 @@ void INITPROC console_init(void)
         C->pageno = i;
         C->attr = A_DEFAULT;
         C->color = A_DEFAULT;
-
-#ifdef CONFIG_EMUL_ANSI
-
         C->savex = C->savey = 0;
-
-#endif
 
         /* Do not erase early printk() */
         /* ClearRange(C, 0, C->cy, C->MaxCol, C->MaxRow); */
@@ -210,6 +195,6 @@ void INITPROC console_init(void)
 
     kbd_init();
 
-    printk("BIOS console %ux%u"TERM_TYPE"(%d virtual consoles)\n",
+    printk("BIOS console %ux%u (%d virtual ANSI consoles)\n",
            Con[0].Width, Con[0].Height, NumConsoles);
 }
