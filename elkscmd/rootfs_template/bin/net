@@ -45,14 +45,16 @@ start_network()
 	# run ktcp as background daemon if successful starting networking
 	echo $ktcp
 	if $ktcp; then
-		echo -n "Starting daemons "
-		for daemon in $netstart
-		do
-			eval cmdline=\$$daemon
-			echo -n "'$cmdline' "
-			$cmdline || true
-		done
-		echo ""
+		if test "$nodaemons" != "1"; then
+			echo -n "Starting daemons "
+			for daemon in $netstart
+			do
+				eval cmdline=\$$daemon
+				echo -n "'$cmdline' "
+				$cmdline || true
+			done
+			echo ""
+		fi
 	else
 		echo "Network start failed"
 		exit 1
@@ -73,6 +75,7 @@ fi
 
 case "$1" in
 start)
+	if test x"$2" = x"-d"; then nodaemons=1; shift; fi
 	if test "$2" != ""; then link=$2; fi
 	if test "$3" != ""; then baud=$3; fi
 	if test "$4" != ""; then device=$4; fi
