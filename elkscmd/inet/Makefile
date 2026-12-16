@@ -32,7 +32,7 @@ httpd: httpd.o $(TINYPRINTF)
 	$(LD) $(LDFLAGS) -maout-heap=256 -maout-stack=2048 -o $@ $^ $(LDLIBS)
 
 netcat: netcat.o $(TINYPRINTF)
-	$(LD) $(LDFLAGS) -maout-heap=128 -maout-stack=1024 -o $@ $^ $(LDLIBS)
+	$(LD) $(LDFLAGS) -maout-heap=2048 -maout-stack=1024 -o $@ $^ $(LDLIBS)
 
 netstat: netstat.o $(TINYPRINTF)
 	$(LD) $(LDFLAGS) -o $@ $^ $(LDLIBS)

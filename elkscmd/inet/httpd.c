@@ -38,6 +38,8 @@
 
 #define DEF_PORT        80
 #define DEF_CONTENT     "text/html"
+#define DEF_HOMEDIR     "/lib"
+#define DEF_HOMEFILE    "index.htm"
 
 #define WS(c)   ( ((c) == ' ') || ((c) == '\t') || ((c) == '\r') || ((c) == '\n') )
 
@@ -115,15 +117,9 @@ void process_request(int fd)
         c++;
     *c = '\0';
 
-    /* TODO : Use strncat when security is the only problem of this server! */
-    strcpy(fullpath, _PATH_DOCBASE);
-    strcat(fullpath, file);
-    
-    if (!stat(fullpath, &st) && (st.st_mode & S_IFMT) == S_IFDIR) {
-        if (file[strlen(fullpath) - 1] != '/')
-            strcat(fullpath, "/");
-        strcat(fullpath, "index.html");
-    }
+    snprintf(fullpath, PATH_MAX-1, "%s%s", DEF_HOMEDIR, file);
+    if (!stat(fullpath, &st) && (st.st_mode & S_IFMT) == S_IFDIR)
+        snprintf(fullpath, PATH_MAX-1, "%s%s/%s", DEF_HOMEDIR, file, DEF_HOMEFILE);
     
     fin = open(fullpath, O_RDONLY);
     if (fin < 0) {

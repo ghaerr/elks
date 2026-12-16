@@ -192,34 +192,34 @@ tui/ttypong                     :tui                            :1440k
 tui/tetris                      :tui            :360c   :1200k
 tui/invaders                    :tui                    :1232k  :1440k
 gui/paint                                    :gui               :1440k
-gui/images/cls.bmp  ::lib/paint/cls.bmp      :gui               :1440k
-gui/images/save.bmp ::lib/paint/save.bmp     :gui               :1440k
-gui/images/quit.bmp ::lib/paint/quit.bmp     :gui               :1440k
-gui/images/paint.bmp ::lib/paint/paint.bmp   :gui               :1440k
-gui/images/fill.bmp ::lib/paint/fill.bmp     :gui               :1440k
-gui/images/brush.bmp ::lib/paint/brush.bmp   :gui               :1440k
+gui/images/cls.bmp    ::lib/paint/cls.bmp    :gui               :1440k
+gui/images/save.bmp   ::lib/paint/save.bmp   :gui               :1440k
+gui/images/quit.bmp   ::lib/paint/quit.bmp   :gui               :1440k
+gui/images/paint.bmp  ::lib/paint/paint.bmp  :gui               :1440k
+gui/images/fill.bmp   ::lib/paint/fill.bmp   :gui               :1440k
+gui/images/brush.bmp  ::lib/paint/brush.bmp  :gui               :1440k
 gui/images/circle.bmp ::lib/paint/circle.bmp :gui               :1440k
-gui/images/rectangle.bmp ::lib/paint/rectangle.bmp :gui         :1440k
-busyelks/busyelks               :busyelks                                   :2880k
+gui/images/rect.bmp   ::lib/paint/rect.bmp   :gui               :1440k
+busyelks/busyelks               :busyelks                               :2880k
 ktcp/ktcp                       :net
 inet/arp                        :net
 inet/ftp                        :net
 inet/ftpd                       :net
 inet/httpd                      :net
 inet/netcat                     :net
-audio/audiorcv                  :net
-inet/netcat :::nc               :net
+audio/audiorcv                                                  :1440c
+inet/netcat ::bin/nc            :net
 inet/netstat                    :net
 inet/nslookup                   :net
 inet/ping                       :net
 inet/ifconfig                   :net
-inet/curl                                                :2880k
-inet/tcpdump                    					     :2880k
+inet/curl                                                               :2880k
+inet/tcpdump                                                            :2880k
 inet/traceroute                 :net
 inet/telnet                     :net
 inet/telnetd                    :net
 inet/urlget                     :net
-inet/sample_index.html ::var/www/index.html :net
+inet/sample_index.html ::lib/index.htm :net
 #inet/urlget :::ftpget          :net
 #inet/urlget :::ftpput          :net
 #inet/urlget :::httpget         :net

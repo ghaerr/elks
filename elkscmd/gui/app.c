@@ -118,7 +118,7 @@ void A_InitPalette(void)
     DEFINE_BUTTON_WITH_FILE(10, "BrushButton", CANVAS_WIDTH + 10 + 32*0, FUNC_Y-32, 32, 32, G_SetBrush,          1, LIBPATH "brush.bmp");
     DEFINE_BUTTON_WITH_FILE(11, "FillButton",  CANVAS_WIDTH + 10 + 32*1, FUNC_Y-32, 32, 32, G_SetFloodFill,      1, LIBPATH "fill.bmp");
     DEFINE_BUTTON_WITH_FILE(12, "CircleButton",CANVAS_WIDTH + 10 + 32*2, FUNC_Y-32, 32, 32, G_SetCircle,         1, LIBPATH "circle.bmp");
-    DEFINE_BUTTON_WITH_FILE(13, "RectangleBtn",CANVAS_WIDTH + 10 + 32*3, FUNC_Y-32, 32, 32, G_SetRectangle,      1, LIBPATH "rectangle.bmp");
+    DEFINE_BUTTON_WITH_FILE(13, "RectangleBtn",CANVAS_WIDTH + 10 + 32*3, FUNC_Y-32, 32, 32, G_SetRectangle,      1, LIBPATH "rect.bmp");
     DEFINE_BUTTON_WITH_FILE(14, "SaveButton",  CANVAS_WIDTH + 10 + 32*0, FUNC_Y,    32, 32, G_SaveButtonOnClick, 1, LIBPATH "save.bmp");
     DEFINE_BUTTON_WITH_FILE(15, "Cls",         CANVAS_WIDTH + 10 + 32*2, FUNC_Y,    32, 32, G_ClearScreen,       1, LIBPATH "cls.bmp");
     DEFINE_BUTTON_WITH_FILE(16, "QuitButton",  CANVAS_WIDTH + 10 + 32*3, FUNC_Y,    32, 32, G_QuitButtonOnClick, 1, LIBPATH "quit.bmp");
