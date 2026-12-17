@@ -31,7 +31,8 @@ static void kbd_timer(int data)
 	    if (dav >= 0x62 && dav < 0x6C) { /* Function keys */
 		if (dav <= 0x69 && (bios_getmodifiers() & 0x08)) { /* Alt-F1 - Alt-F8 */
 		    Console_set_vc(dav - 0x62);
-		} else {
+		} else
+		{
 	            dav = dav - 0x62 + 'a';
 	            Console_conin(033);
 	            Console_conin(dav);

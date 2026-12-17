@@ -23,9 +23,9 @@
 #include <arch/io.h>
 #include <arch/segment.h>
 #include "console.h"
+#include "conio-pc98-asm.h"
 
 #ifdef CONFIG_ARCH_PC98
-#include "conio-pc98-asm.h"
 #define VC_BUFFER_MODE_SWITCH   0
 #define VC_USE_RAM_BUFFER       1
 #define PC98                    1
@@ -198,7 +198,6 @@ void INITPROC console_init(void)
     Console *C = &Con[0];
     int i;
     int Width, Height;
-    unsigned int bufsize = 0;
     unsigned short boot_crtc;
     int output_type;
     int avail_pages;
@@ -250,9 +249,9 @@ void INITPROC console_init(void)
 #if VC_USE_RAM_BUFFER
         int j;
         int alloc_ok = 1;
+        unsigned int bufsize = PageSizeB;
         segment_s *seg[MAX_CONSOLES];
 
-        bufsize = PageSizeB;
         if (PC98) bufsize <<= 1;   /* also alloc following attribute segment */
         for (j = 0; j < NumConsoles; j++) {
             seg[j] = seg_alloc((bufsize + 15) >> 4, SEG_FLAG_VIDBUF);
@@ -300,7 +299,7 @@ void INITPROC console_init(void)
             C->crtc_offset = 0;
             C->vseg_offset = 0;
             C->vseg = (i == 0) ? VideoSeg : C->ram_seg;
-            if (PC98) C->aseg = C->vseg + ((i == 0) ? 0x0200 : (bufsize>>1) >> 4);
+            if (PC98) C->aseg = C->vseg + ((i == 0) ? 0x0200 : PageSizeB >> 4);
         } else /* fall through #endif */
 #endif
         {
