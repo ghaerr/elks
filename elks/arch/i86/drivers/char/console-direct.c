@@ -145,9 +145,23 @@ void Console_set_vc(int N)
             fmemcpyw(0, outgoing->ram_seg, 0, outgoing->vseg,
                      outgoing->Width * outgoing->Height);
             outgoing->vseg = outgoing->ram_seg;
+            if (PC98) {
+                unsigned int offset = C->Width * C->Height * 2;
+                /* save outgoing attribute seg */
+                fmemcpyw((void *)offset, outgoing->ram_seg, 0, outgoing->aseg,
+                        outgoing->Width * outgoing->Height);
+                outgoing->vseg = outgoing->ram_seg;
+                outgoing->aseg = outgoing->vseg + offset>>4;
+            }
             /* restore incoming's screen from its RAM buffer, retarget writes to video */
             fmemcpyw(0, VideoSeg, 0, C->ram_seg, C->Width * C->Height);
             C->vseg = VideoSeg;
+            if (PC98) {
+                unsigned int offset = C->Width * C->Height * 2;
+                /* restore incoming attribute buffer from its RAM buffer */
+                C->aseg = C->vseg + 0x0200;
+                fmemcpyw(0, C->aseg, (void *)offset, C->ram_seg, C->Width * C->Height);
+            }
         }
     } else  /* fall through #endif */
 #endif
