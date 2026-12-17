@@ -8,6 +8,7 @@
 #include <linuxmt/sched.h>
 #include "console.h"
 #include "conio.h"
+#include "conio-pc98-asm.h"
 
 char kbd_name[] = "polling";
 
@@ -28,9 +29,13 @@ static void kbd_timer(int data)
 	    dav = (dav >> 8) & 0xFF;
 
 	    if (dav >= 0x62 && dav < 0x6C) { /* Function keys */
-	        dav = dav - 0x62 + 'a';
-	        Console_conin(033);
-	        Console_conin(dav);
+		if (dav <= 0x69 && (bios_getmodifiers() & 0x08)) { /* Alt-F1 - Alt-F8 */
+		    Console_set_vc(dav - 0x62);
+		} else {
+	            dav = dav - 0x62 + 'a';
+	            Console_conin(033);
+	            Console_conin(dav);
+		}
 	    } else {
 	        if (dav & 0x4)
 	            dav = 'A';	/* up*/

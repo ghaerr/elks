@@ -10,6 +10,7 @@
 	.global bios_getarrow
 	.global bios_getroll
 	.global bios_getinit
+	.global bios_getmodifiers
 	.global read_tvram_x
 	.global write_tvram_x
 	.global clear_tvram
@@ -166,6 +167,11 @@ bios_getroll:
 
 bios_getinit:
 	mov $3,%ah
+	int $0x18
+	ret
+
+bios_getmodifiers:
+	mov $2,%ah
 	int $0x18
 	ret
 

@@ -23,13 +23,23 @@
 #include <arch/io.h>
 #include <arch/segment.h>
 #include "console.h"
-#include "crtc-6845.h"
 
+#ifdef CONFIG_ARCH_PC98
+#include "conio-pc98-asm.h"
+#define VC_BUFFER_MODE_SWITCH   0
+#define VC_USE_RAM_BUFFER       1
+#define PC98                    1
+#else
+#include "crtc-6845.h"
 /* Enable text page save/restore when using graphics-mode DCGET_GRAPH/DCREL_GRAPH ioctl */
 #define VC_BUFFER_MODE_SWITCH   1
 
 /* Ram-buffer text pages (only when MAX_CONSOLES > adaptor hardware text pages) */
 #define VC_USE_RAM_BUFFER       0
+
+/* use compile-time optimization rather than ifdefs for readability */
+#define PC98                    0
+#endif
 
 #ifdef CONFIG_CONSOLE_DUAL
 #define MAX_DISPLAYS    2
@@ -73,6 +83,7 @@ struct console {
                                    only meaningful when this VC is video-page-backed */
     unsigned short crtc_base;   /* 6845 CRTC base I/O address */
     seg_t ram_seg;              /* seg_alloc'd back buffer segment (RAM-buffer mode) */
+    seg_t aseg;                 /* PC-98 only: attribute segment */
 #ifdef CONFIG_CONSOLE_AMSTRAD_IGA
     unsigned int crtc_home;     /* home CRTC start (chars) of this VC's page */
     unsigned int page_words;    /* words in this VC's scroll ring, 0=stock path */
@@ -94,8 +105,10 @@ static int NumConsoles;
  * pure page-flip behavior bounded by hardware page count.
  */
 static char UseRambuf;
-
+static unsigned int PageSizeW;
+static unsigned int PageSizeB;
 static Console *glock;
+
 #if !VC_BUFFER_MODE_SWITCH
 static struct wait_queue glock_wait;
 #endif
@@ -106,8 +119,10 @@ int kraw;
 static void std_char(Console *, int);
 
 /* low level video output routines */
-#ifdef CONFIG_CONSOLE_AMSTRAD_IGA
+#if defined(CONFIG_CONSOLE_AMSTRAD_IGA)
 #include "direct-amstrad.c"
+#elif defined(CONFIG_ARCH_PC98)
+#include "direct-pc98.c"
 #else
 #include "direct-ibmpc.c"
 #endif
@@ -119,22 +134,30 @@ static void std_char(Console *, int);
 void Console_set_vc(int N)
 {
     Console *C = &Con[N];
-    if ((N >= NumConsoles) || glock)
+    if (N >= NumConsoles || glock)
         return;
 
 #if VC_USE_RAM_BUFFER
-    Console *outgoing = Visible[C->display];
+    Console *out = Visible[C->display];
     if (UseRambuf) {
         /* RAM-buffer mode: foreground VC writes go to VideoSeg directly;
          * backgrounded VCs write to their ram_seg. Swap on transition. */
-        if (outgoing && outgoing != C) {
-            /* save outgoing's screen into its RAM buffer, retarget its writes there */
-            fmemcpyw(0, outgoing->ram_seg, 0, outgoing->vseg,
-                     outgoing->Width * outgoing->Height);
-            outgoing->vseg = outgoing->ram_seg;
+        if (out && out != C) {
+            /* save outgoing screen into its RAM buffer, retarget its writes there */
+            fmemcpyw(0, out->ram_seg, 0, out->vseg, PageSizeW);
+            out->vseg = out->ram_seg;
+            if (PC98) {     /* save outgoing attributes to page following ram_seg */
+                fmemcpyw((void *)PageSizeB, out->ram_seg, 0, out->aseg, PageSizeW);
+                out->vseg = out->ram_seg;
+                out->aseg = out->vseg + (PageSizeB >> 4);
+            }
             /* restore incoming's screen from its RAM buffer, retarget writes to video */
-            fmemcpyw(0, VideoSeg, 0, C->ram_seg, C->Width * C->Height);
+            fmemcpyw(0, VideoSeg, 0, C->ram_seg, PageSizeW);
             C->vseg = VideoSeg;
+            if (PC98) {     /* restore incoming attribute buffer from its RAM buffer */
+                C->aseg = C->vseg + 0x0200;
+                fmemcpyw(0, C->aseg, (void *)PageSizeB, C->ram_seg, PageSizeW);
+            }
         }
     } else  /* fall through #endif */
 #endif
@@ -157,6 +180,7 @@ struct tty_ops dircon_ops = {
 
 #ifndef CONFIG_CONSOLE_DUAL
 
+#ifdef CONFIG_ARCH_IBMPC
 /* Number of native text pages each adapter type can hold in its video RAM. */
 static int INITPROC pages_for_type(int t)
 {
@@ -166,6 +190,7 @@ static int INITPROC pages_for_type(int t)
     default:     return 8;      /* EGA/VGA, 32 KB holds eight pages */
     }
 }
+#endif
 
 /* single console init */
 void INITPROC console_init(void)
@@ -173,21 +198,38 @@ void INITPROC console_init(void)
     Console *C = &Con[0];
     int i;
     int Width, Height;
-    unsigned int PageSizeW;
+    unsigned int bufsize = 0;
     unsigned short boot_crtc;
-    int output_type = OT_EGA;
+    int output_type;
     int avail_pages;
 
-    Width = peekb(0x4a, BIOSSEG);  /* BIOS data segment */
-    /* Trust this. Cga does not support peeking at 0x40:0x84. */
+#ifdef CONFIG_ARCH_PC98
+    VideoSeg = 0xA000;
+    if (peekb(0x501,0) & 8)         /* High Resolution PC-98 */
+        VideoSeg = 0xE000;
     Height = 25;
+    Width = 80;
+    PageSizeW = 80 * 25;
+    PageSizeB = PageSizeW << 1;
+    boot_crtc = 0;
+    output_type = 0;
+    avail_pages = 1;
+
+#else
+
+    /* IBM PC */
+    Height = 25;                   /* CGA does not support peeking at 0x40:0x84. */
+    Width = peekb(0x4a, BIOSSEG);  /* BIOS data segment */
+    PageSizeW = Width * Height;
+    PageSizeB = PageSizeW << 1;
     boot_crtc = peekw(0x63, BIOSSEG);
-    PageSizeW = ((unsigned int)peekw(0x4C, BIOSSEG) >> 1);
+
 #ifdef CONFIG_CONSOLE_AMSTRAD_IGA
     AmstradIgaReadSwitches();
     AmstradIgaPrintSwitches();
 #endif
 
+    output_type = OT_EGA;
     if (peekb(0x49, BIOSSEG) == 7) {
         VideoSeg = 0xB000;          // FIXME MDA needs selector in PMODE
         output_type = OT_MDA;
@@ -195,8 +237,10 @@ void INITPROC console_init(void)
         if (peekw(0xA8+2, BIOSSEG) == 0)
             output_type = OT_CGA;
     }
-    NumConsoles = MAX_CONSOLES;
     avail_pages = pages_for_type(output_type);
+#endif
+
+    NumConsoles = MAX_CONSOLES;
 
     /* Kernel built for more VCs than the adapter can back.  
      * Alloc paragraph-aligned RAM buffers up front.
@@ -206,9 +250,10 @@ void INITPROC console_init(void)
 #if VC_USE_RAM_BUFFER
         int j;
         int alloc_ok = 1;
-        unsigned int bufsize = Width * Height * 2;
         segment_s *seg[MAX_CONSOLES];
 
+        bufsize = PageSizeB;
+        if (PC98) bufsize <<= 1;   /* also alloc following attribute segment */
         for (j = 0; j < NumConsoles; j++) {
             seg[j] = seg_alloc((bufsize + 15) >> 4, SEG_FLAG_VIDBUF);
             if (!seg[j]) {
@@ -236,8 +281,13 @@ void INITPROC console_init(void)
         C->cx = C->cy = 0;
         C->display = 0;
         if (!i) {
-            C->cx = peekb(0x50, BIOSSEG);
-            C->cy = peekb(0x51, BIOSSEG);
+            if (PC98) {
+                C->cx = read_tvram_x() % 160;
+                C->cy = read_tvram_x() / 160;
+            } else {
+                C->cx = peekb(0x50, BIOSSEG);
+                C->cy = peekb(0x51, BIOSSEG);
+            }
         }
         C->fsm = std_char;
 #if VC_USE_RAM_BUFFER
@@ -250,12 +300,14 @@ void INITPROC console_init(void)
             C->crtc_offset = 0;
             C->vseg_offset = 0;
             C->vseg = (i == 0) ? VideoSeg : C->ram_seg;
+            if (PC98) C->aseg = C->vseg + ((i == 0) ? 0x0200 : (bufsize>>1) >> 4);
         } else /* fall through #endif */
 #endif
         {
             C->crtc_offset = i * PageSizeW;
             C->vseg_offset = C->crtc_offset << 1;
             C->vseg = VideoSeg;
+            if (PC98) C->aseg = C->vseg + 0x0200;
         }
         C->attr = A_DEFAULT;
         C->type = output_type;
@@ -274,7 +326,6 @@ void INITPROC console_init(void)
     }
 
     kbd_init();
-
     printk("Direct console, %s kbd %ux%u (%d virtual ANSI consoles%s)\n",
            kbd_name, Width, Height, NumConsoles,
            UseRambuf ? ", RAM-buffered" : "");

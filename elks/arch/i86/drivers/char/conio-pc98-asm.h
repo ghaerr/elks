@@ -15,6 +15,9 @@ int bios_getroll(void);
 /* initialize keyboard interface */
 void bios_getinit(void);
 
+/* get shift/modifier status */
+int bios_getmodifiers(void);
+
 /* read text vram address */
 int read_tvram_x(void);
 
