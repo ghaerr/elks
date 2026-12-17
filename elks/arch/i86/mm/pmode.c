@@ -227,6 +227,6 @@ void pm_fault_panic(unsigned ds, unsigned es, unsigned vec, unsigned err,
     unsigned ip, unsigned cs, unsigned flags)
 {
     panic("unhandled CPU exception\n"
-        "VEC %04x ERR %04x CS %04x IP %04x FLAG %04x DS %04x ES %04x",
+        "VEC %04X ERR %04x CS %04x IP %04x FLAG %04x DS %04x ES %04x",
         vec, err, cs, ip, flags, ds, es);
 }

@@ -62,7 +62,7 @@ void fault_handler(int intr, struct pt_regs *regs)
          * all forms of DIV, while allowing either would introduce undefined
          * behaviour as a result of an incorrect calcuation. So we panic.
          */
-        panic("kernel");
+        panic("FAULT IN KERNEL");
     } else {
 #if DEBUG
         struct uregs __far *user_stack;

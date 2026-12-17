@@ -304,7 +304,9 @@ void halt(void)
     /* Lock up with infinite loop */
     kputs("\nSYSTEM HALTED - Press CTRL-ALT-DEL to reboot:");
 
-    /*clr_irq();*/  /* uncomment to halt interrupt handlers, but then CAD won't work */
+#ifdef CONFIG_286_PMODE
+    clr_irq();  /* uncomment to halt interrupt handlers, but then CAD won't work */
+#endif
     while (1)
         idle_halt();
 }
