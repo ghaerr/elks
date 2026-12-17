@@ -28,6 +28,7 @@
 #include "conio-pc98-asm.h"
 #define VC_BUFFER_MODE_SWITCH   0
 #define VC_USE_RAM_BUFFER       1
+#define PC98                    1
 #else
 #include "crtc-6845.h"
 /* Enable text page save/restore when using graphics-mode DCGET_GRAPH/DCREL_GRAPH ioctl */
@@ -35,6 +36,9 @@
 
 /* Ram-buffer text pages (only when MAX_CONSOLES > adaptor hardware text pages) */
 #define VC_USE_RAM_BUFFER       0
+
+/* use compile-time optimization rather than ifdefs for readability */
+#define PC98                    0
 #endif
 
 #ifdef CONFIG_CONSOLE_DUAL
@@ -79,7 +83,7 @@ struct console {
                                    only meaningful when this VC is video-page-backed */
     unsigned short crtc_base;   /* 6845 CRTC base I/O address */
     seg_t ram_seg;              /* seg_alloc'd back buffer segment (RAM-buffer mode) */
-    seg_t aseg;                 /* PC-98 attribute segment */
+    seg_t aseg;                 /* PC-98 only: attribute segment */
 #ifdef CONFIG_CONSOLE_AMSTRAD_IGA
     unsigned int crtc_home;     /* home CRTC start (chars) of this VC's page */
     unsigned int page_words;    /* words in this VC's scroll ring, 0=stock path */
@@ -238,9 +242,7 @@ void INITPROC console_init(void)
         segment_s *seg[MAX_CONSOLES];
 
         bufsize = Width * Height * 2;
-#ifdef CONFIG_ARCH_PC98
-        bufsize <<= 1;              /* save attribute segment in 2nd half */
-#endif
+        if (PC98) bufsize <<= 1;            /* attribute segment uses 2nd half */
         for (j = 0; j < NumConsoles; j++) {
             seg[j] = seg_alloc((bufsize + 15) >> 4, SEG_FLAG_VIDBUF);
             if (!seg[j]) {
@@ -268,13 +270,13 @@ void INITPROC console_init(void)
         C->cx = C->cy = 0;
         C->display = 0;
         if (!i) {
-#ifdef CONFIG_ARCH_PC98
-            C->cx = read_tvram_x() % 160;
-            C->cy = read_tvram_x() / 160;
-#else
-            C->cx = peekb(0x50, BIOSSEG);
-            C->cy = peekb(0x51, BIOSSEG);
-#endif
+            if (PC98) {
+                C->cx = read_tvram_x() % 160;
+                C->cy = read_tvram_x() / 160;
+            } else {
+                C->cx = peekb(0x50, BIOSSEG);
+                C->cy = peekb(0x51, BIOSSEG);
+            }
         }
         C->fsm = std_char;
 #if VC_USE_RAM_BUFFER
@@ -287,14 +289,14 @@ void INITPROC console_init(void)
             C->crtc_offset = 0;
             C->vseg_offset = 0;
             C->vseg = (i == 0) ? VideoSeg : C->ram_seg;
-            C->aseg = C->vseg + ((i == 0) ? 0x0200 : (bufsize>>1)>>4);  /* PC-98 */
+            if (PC98) C->aseg = C->vseg + ((i == 0) ? 0x0200 : (bufsize>>1) >> 4);
         } else /* fall through #endif */
 #endif
         {
             C->crtc_offset = i * PageSizeW;
             C->vseg_offset = C->crtc_offset << 1;
             C->vseg = VideoSeg;
-            C->aseg = C->vseg + 0x0200;             /* PC-98 only */
+            if (PC98) C->aseg = C->vseg + 0x0200;
         }
         C->attr = A_DEFAULT;
         C->type = output_type;
