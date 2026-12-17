@@ -28,7 +28,7 @@ static void kbd_timer(int data)
 	    dav = (dav >> 8) & 0xFF;
 
 	    if (dav >= 0x62 && dav < 0x6C) { /* Function keys */
-#if 0
+#if 1
 		if (dav <= 0x64)	     /* temp console switch on F1-F3 FIXME use alt-Fn */
 			Console_set_vc(dav - 0x62);
 #else

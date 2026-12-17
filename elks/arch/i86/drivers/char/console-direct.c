@@ -79,7 +79,7 @@ struct console {
                                    only meaningful when this VC is video-page-backed */
     unsigned short crtc_base;   /* 6845 CRTC base I/O address */
     seg_t ram_seg;              /* seg_alloc'd back buffer segment (RAM-buffer mode) */
-    seg_t aoff;                 /* PC-98 paragraph offset from vseg to attribute seg */
+    seg_t aseg;                 /* PC-98 attribute segment */
 #ifdef CONFIG_CONSOLE_AMSTRAD_IGA
     unsigned int crtc_home;     /* home CRTC start (chars) of this VC's page */
     unsigned int page_words;    /* words in this VC's scroll ring, 0=stock path */
@@ -287,14 +287,14 @@ void INITPROC console_init(void)
             C->crtc_offset = 0;
             C->vseg_offset = 0;
             C->vseg = (i == 0) ? VideoSeg : C->ram_seg;
-            C->aoff = (i == 0) ? 0x0200 : (bufsize>>1)>>4;   /* PC-98 */
+            C->aseg = C->vseg + ((i == 0) ? 0x0200 : (bufsize>>1)>>4);  /* PC-98 */
         } else /* fall through #endif */
 #endif
         {
             C->crtc_offset = i * PageSizeW;
             C->vseg_offset = C->crtc_offset << 1;
             C->vseg = VideoSeg;
-            C->aoff = 0x0200;               /* PC-98 only */
+            C->aseg = C->vseg + 0x0200;             /* PC-98 only */
         }
         C->attr = A_DEFAULT;
         C->type = output_type;

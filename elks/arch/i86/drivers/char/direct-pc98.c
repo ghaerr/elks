@@ -53,7 +53,7 @@ static void VideoWrite(Console * C, int c)
     addr = (C->cx + C->cy * C->Width) << 1;
     attr = (C->attr == A_DEFAULT) ? A98_DEFAULT : conv_pcattr(C->attr);
 
-    pokew(addr, (seg_t) C->vseg+C->aoff, attr);
+    pokew(addr, (seg_t) C->aseg, attr);
     pokew(addr, (seg_t) C->vseg, c & 255);
 }
 
@@ -68,7 +68,7 @@ static void ClearRange(Console * C, int x, int y, int xx, int yy)
     vp = (__u16 *)((__u16)(x + y * C->Width) << 1);
     do {
         for (x = 0; x < xx; x++) {
-            pokew((word_t) vp, C->vseg+C->aoff, attr);
+            pokew((word_t) vp, C->aseg, attr);
             pokew((word_t) (vp++), (seg_t) C->vseg, (word_t) ' ');
         }
         vp += (C->Width - xx);
@@ -83,7 +83,7 @@ static void ScrollUp(Console * C, int y)
 
     vp = (__u16 *)((__u16)(y * C->Width) << 1);
     if ((unsigned int)y < MaxRow) {
-        fmemcpyb(vp, C->vseg+C->aoff, vp + C->Width, C->vseg+C->aoff, (MaxRow - y) * (C->Width << 1));
+        fmemcpyb(vp, C->aseg, vp + C->Width, C->aseg, (MaxRow - y) * (C->Width << 1));
         fmemcpyb(vp, C->vseg, vp + C->Width, C->vseg, (MaxRow - y) * (C->Width << 1));
     }
     ClearRange(C, 0, MaxRow, MaxCol, MaxRow);
@@ -98,7 +98,7 @@ static void ScrollDown(Console * C, int y)
 
     vp = (__u16 *)((__u16)(yy * C->Width) << 1);
     while (--yy >= y) {
-        fmemcpyb(vp, C->vseg+C->aoff, vp - C->Width, C->vseg+C->aoff, C->Width << 1);
+        fmemcpyb(vp, C->aseg, vp - C->Width, C->aseg, C->Width << 1);
         fmemcpyb(vp, C->vseg, vp - C->Width, C->vseg, C->Width << 1);
         vp -= C->Width;
     }
