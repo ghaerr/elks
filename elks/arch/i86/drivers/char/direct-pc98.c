@@ -2,6 +2,8 @@
  * direct console video output for PC-98.
  */
 
+#define A98_DEFAULT	0xE1
+
 static void SetDisplayPage(Console * C)
 {
 }

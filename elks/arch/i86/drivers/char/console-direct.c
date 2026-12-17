@@ -23,13 +23,19 @@
 #include <arch/io.h>
 #include <arch/segment.h>
 #include "console.h"
-#include "crtc-6845.h"
 
+#ifdef CONFIG_ARCH_PC98
+#include "conio-pc98-asm.h"
+#define VC_BUFFER_MODE_SWITCH   0
+#define VC_USE_RAM_BUFFER       1
+#else
+#include "crtc-6845.h"
 /* Enable text page save/restore when using graphics-mode DCGET_GRAPH/DCREL_GRAPH ioctl */
 #define VC_BUFFER_MODE_SWITCH   1
 
 /* Ram-buffer text pages (only when MAX_CONSOLES > adaptor hardware text pages) */
 #define VC_USE_RAM_BUFFER       0
+#endif
 
 #ifdef CONFIG_CONSOLE_DUAL
 #define MAX_DISPLAYS    2
@@ -101,13 +107,16 @@ static struct wait_queue glock_wait;
 #endif
 
 unsigned int VideoSeg = VIDEOSEG;
+unsigned int AttributeSeg;      /* PC-98 only */
 int kraw;
 
 static void std_char(Console *, int);
 
 /* low level video output routines */
-#ifdef CONFIG_CONSOLE_AMSTRAD_IGA
+#if defined(CONFIG_CONSOLE_AMSTRAD_IGA)
 #include "direct-amstrad.c"
+#elif defined(CONFIG_ARCH_PC98)
+#include "direct-pc98.c"
 #else
 #include "direct-ibmpc.c"
 #endif
@@ -157,6 +166,7 @@ struct tty_ops dircon_ops = {
 
 #ifndef CONFIG_CONSOLE_DUAL
 
+#ifdef CONFIG_ARCH_IBMPC
 /* Number of native text pages each adapter type can hold in its video RAM. */
 static int INITPROC pages_for_type(int t)
 {
@@ -166,6 +176,7 @@ static int INITPROC pages_for_type(int t)
     default:     return 8;      /* EGA/VGA, 32 KB holds eight pages */
     }
 }
+#endif
 
 /* single console init */
 void INITPROC console_init(void)
@@ -175,19 +186,37 @@ void INITPROC console_init(void)
     int Width, Height;
     unsigned int PageSizeW;
     unsigned short boot_crtc;
-    int output_type = OT_EGA;
+    int output_type;
     int avail_pages;
 
-    Width = peekb(0x4a, BIOSSEG);  /* BIOS data segment */
-    /* Trust this. Cga does not support peeking at 0x40:0x84. */
+#ifdef CONFIG_ARCH_PC98
+    VideoSeg = 0xA000;
+    AttributeSeg = 0xA200;
+    if (peekb(0x501,0) & 8) {       /* High Resolution PC-98 */
+        VideoSeg = 0xE000;
+        AttributeSeg = 0xE200;
+    }
     Height = 25;
+    Width = 80;
+    boot_crtc = 0;
+    output_type = 0;
+    PageSizeW = 2000;
+    avail_pages = 1;
+
+#else
+
+    /* IBM PC */
+    Height = 25;                   /* CGA does not support peeking at 0x40:0x84. */
+    Width = peekb(0x4a, BIOSSEG);  /* BIOS data segment */
     boot_crtc = peekw(0x63, BIOSSEG);
     PageSizeW = ((unsigned int)peekw(0x4C, BIOSSEG) >> 1);
+
 #ifdef CONFIG_CONSOLE_AMSTRAD_IGA
     AmstradIgaReadSwitches();
     AmstradIgaPrintSwitches();
 #endif
 
+    output_type = OT_EGA;
     if (peekb(0x49, BIOSSEG) == 7) {
         VideoSeg = 0xB000;          // FIXME MDA needs selector in PMODE
         output_type = OT_MDA;
@@ -195,8 +224,10 @@ void INITPROC console_init(void)
         if (peekw(0xA8+2, BIOSSEG) == 0)
             output_type = OT_CGA;
     }
-    NumConsoles = MAX_CONSOLES;
     avail_pages = pages_for_type(output_type);
+#endif
+
+    NumConsoles = MAX_CONSOLES;
 
     /* Kernel built for more VCs than the adapter can back.  
      * Alloc paragraph-aligned RAM buffers up front.
@@ -236,8 +267,13 @@ void INITPROC console_init(void)
         C->cx = C->cy = 0;
         C->display = 0;
         if (!i) {
+#ifdef CONFIG_ARCH_PC98
+            C->cx = read_tvram_x() % 160;
+            C->cy = read_tvram_x() / 160;
+#else
             C->cx = peekb(0x50, BIOSSEG);
             C->cy = peekb(0x51, BIOSSEG);
+#endif
         }
         C->fsm = std_char;
 #if VC_USE_RAM_BUFFER
