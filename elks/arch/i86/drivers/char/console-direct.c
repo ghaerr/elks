@@ -79,6 +79,7 @@ struct console {
                                    only meaningful when this VC is video-page-backed */
     unsigned short crtc_base;   /* 6845 CRTC base I/O address */
     seg_t ram_seg;              /* seg_alloc'd back buffer segment (RAM-buffer mode) */
+    seg_t aoff;                 /* PC-98 paragraph offset from vseg to attribute seg */
 #ifdef CONFIG_CONSOLE_AMSTRAD_IGA
     unsigned int crtc_home;     /* home CRTC start (chars) of this VC's page */
     unsigned int page_words;    /* words in this VC's scroll ring, 0=stock path */
@@ -107,7 +108,6 @@ static struct wait_queue glock_wait;
 #endif
 
 unsigned int VideoSeg = VIDEOSEG;
-unsigned int AttributeSeg;      /* PC-98 only */
 int kraw;
 
 static void std_char(Console *, int);
@@ -185,17 +185,15 @@ void INITPROC console_init(void)
     int i;
     int Width, Height;
     unsigned int PageSizeW;
+    unsigned int bufsize = 0;
     unsigned short boot_crtc;
     int output_type;
     int avail_pages;
 
 #ifdef CONFIG_ARCH_PC98
     VideoSeg = 0xA000;
-    AttributeSeg = 0xA200;
-    if (peekb(0x501,0) & 8) {       /* High Resolution PC-98 */
+    if (peekb(0x501,0) & 8)         /* High Resolution PC-98 */
         VideoSeg = 0xE000;
-        AttributeSeg = 0xE200;
-    }
     Height = 25;
     Width = 80;
     boot_crtc = 0;
@@ -237,9 +235,12 @@ void INITPROC console_init(void)
 #if VC_USE_RAM_BUFFER
         int j;
         int alloc_ok = 1;
-        unsigned int bufsize = Width * Height * 2;
         segment_s *seg[MAX_CONSOLES];
 
+        bufsize = Width * Height * 2;
+#ifdef CONFIG_ARCH_PC98
+        bufsize <<= 1;              /* save attribute segment in 2nd half */
+#endif
         for (j = 0; j < NumConsoles; j++) {
             seg[j] = seg_alloc((bufsize + 15) >> 4, SEG_FLAG_VIDBUF);
             if (!seg[j]) {
@@ -286,12 +287,14 @@ void INITPROC console_init(void)
             C->crtc_offset = 0;
             C->vseg_offset = 0;
             C->vseg = (i == 0) ? VideoSeg : C->ram_seg;
+            C->aoff = (i == 0) ? 0x0200 : (bufsize>>1)>>4;   /* PC-98 */
         } else /* fall through #endif */
 #endif
         {
             C->crtc_offset = i * PageSizeW;
             C->vseg_offset = C->crtc_offset << 1;
             C->vseg = VideoSeg;
+            C->aoff = 0x0200;               /* PC-98 only */
         }
         C->attr = A_DEFAULT;
         C->type = output_type;
