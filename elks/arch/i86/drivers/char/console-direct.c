@@ -105,8 +105,10 @@ static int NumConsoles;
  * pure page-flip behavior bounded by hardware page count.
  */
 static char UseRambuf;
-
+static unsigned int PageSizeW;
+static unsigned int PageSizeB;
 static Console *glock;
+
 #if !VC_BUFFER_MODE_SWITCH
 static struct wait_queue glock_wait;
 #endif
@@ -132,35 +134,29 @@ static void std_char(Console *, int);
 void Console_set_vc(int N)
 {
     Console *C = &Con[N];
-    if ((N >= NumConsoles) || glock)
+    if (N >= NumConsoles || glock)
         return;
 
 #if VC_USE_RAM_BUFFER
-    Console *outgoing = Visible[C->display];
+    Console *out = Visible[C->display];
     if (UseRambuf) {
         /* RAM-buffer mode: foreground VC writes go to VideoSeg directly;
          * backgrounded VCs write to their ram_seg. Swap on transition. */
-        if (outgoing && outgoing != C) {
-            /* save outgoing's screen into its RAM buffer, retarget its writes there */
-            fmemcpyw(0, outgoing->ram_seg, 0, outgoing->vseg,
-                     outgoing->Width * outgoing->Height);
-            outgoing->vseg = outgoing->ram_seg;
-            if (PC98) {
-                unsigned int offset = C->Width * C->Height * 2;
-                /* save outgoing attribute seg */
-                fmemcpyw((void *)offset, outgoing->ram_seg, 0, outgoing->aseg,
-                        outgoing->Width * outgoing->Height);
-                outgoing->vseg = outgoing->ram_seg;
-                outgoing->aseg = outgoing->vseg + offset>>4;
+        if (out && out != C) {
+            /* save outgoing screen into its RAM buffer, retarget its writes there */
+            fmemcpyw(0, out->ram_seg, 0, out->vseg, PageSizeW);
+            out->vseg = out->ram_seg;
+            if (PC98) {     /* save outgoing attributes to page following ram_seg */
+                fmemcpyw((void *)PageSizeB, out->ram_seg, 0, out->aseg, PageSizeW);
+                out->vseg = out->ram_seg;
+                out->aseg = out->vseg + (PageSizeB >> 4);
             }
             /* restore incoming's screen from its RAM buffer, retarget writes to video */
-            fmemcpyw(0, VideoSeg, 0, C->ram_seg, C->Width * C->Height);
+            fmemcpyw(0, VideoSeg, 0, C->ram_seg, PageSizeW);
             C->vseg = VideoSeg;
-            if (PC98) {
-                unsigned int offset = C->Width * C->Height * 2;
-                /* restore incoming attribute buffer from its RAM buffer */
+            if (PC98) {     /* restore incoming attribute buffer from its RAM buffer */
                 C->aseg = C->vseg + 0x0200;
-                fmemcpyw(0, C->aseg, (void *)offset, C->ram_seg, C->Width * C->Height);
+                fmemcpyw(0, C->aseg, (void *)PageSizeB, C->ram_seg, PageSizeW);
             }
         }
     } else  /* fall through #endif */
@@ -202,7 +198,6 @@ void INITPROC console_init(void)
     Console *C = &Con[0];
     int i;
     int Width, Height;
-    unsigned int PageSizeW;
     unsigned int bufsize = 0;
     unsigned short boot_crtc;
     int output_type;
@@ -214,9 +209,10 @@ void INITPROC console_init(void)
         VideoSeg = 0xE000;
     Height = 25;
     Width = 80;
+    PageSizeW = 80 * 25;
+    PageSizeB = PageSizeW << 1;
     boot_crtc = 0;
     output_type = 0;
-    PageSizeW = 2000;
     avail_pages = 1;
 
 #else
@@ -224,8 +220,9 @@ void INITPROC console_init(void)
     /* IBM PC */
     Height = 25;                   /* CGA does not support peeking at 0x40:0x84. */
     Width = peekb(0x4a, BIOSSEG);  /* BIOS data segment */
+    PageSizeW = Width * Height;
+    PageSizeB = PageSizeW << 1;
     boot_crtc = peekw(0x63, BIOSSEG);
-    PageSizeW = ((unsigned int)peekw(0x4C, BIOSSEG) >> 1);
 
 #ifdef CONFIG_CONSOLE_AMSTRAD_IGA
     AmstradIgaReadSwitches();
@@ -255,8 +252,8 @@ void INITPROC console_init(void)
         int alloc_ok = 1;
         segment_s *seg[MAX_CONSOLES];
 
-        bufsize = Width * Height * 2;
-        if (PC98) bufsize <<= 1;            /* attribute segment uses 2nd half */
+        bufsize = PageSizeB;
+        if (PC98) bufsize <<= 1;   /* also alloc following attribute segment */
         for (j = 0; j < NumConsoles; j++) {
             seg[j] = seg_alloc((bufsize + 15) >> 4, SEG_FLAG_VIDBUF);
             if (!seg[j]) {
@@ -329,7 +326,6 @@ void INITPROC console_init(void)
     }
 
     kbd_init();
-
     printk("Direct console, %s kbd %ux%u (%d virtual ANSI consoles%s)\n",
            kbd_name, Width, Height, NumConsoles,
            UseRambuf ? ", RAM-buffered" : "");
