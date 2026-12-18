@@ -47,6 +47,7 @@ static int seg_pm_attach(segment_s *seg, word_t type)
     }
 
     seg->base = desc_alloc(seg->addr << 4, limit, seg_pm_access(type));
+    debug("seg_pm_attach base %04x size %u\n", seg->base, seg->size<<4);
     return seg->base;
 }
 

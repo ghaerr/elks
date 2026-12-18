@@ -747,6 +747,9 @@ static int FARPROC execve_os2(struct inode *inode, struct file *filp,
         current->t_regs.ds = mm_table[seg]->base;
         debug_os2("Reading seg %d %04x:0000 %u bytes offset %04lx\n", seg+1,
             current->t_regs.ds, segp->size, filp->f_pos);
+#ifdef CONFIG_286_PMODE
+        if (!(segp->flags & NESEG_DATA)) desc_chaccess(mm_table[seg]->base, DESC_KDATA);
+#endif
         retval = filp->f_op->read(inode, filp, 0, segp->size);
         if (retval != segp->size) goto errout2;
 
@@ -801,6 +804,9 @@ static int FARPROC execve_os2(struct inode *inode, struct file *filp,
                 }
             }
         }
+#ifdef CONFIG_286_PMODE
+        if (!(segp->flags & NESEG_DATA)) desc_chaccess(mm_table[seg]->base, DESC_KCODE);
+#endif
     }
     /* From this point, exec() will surely succeed */
 
