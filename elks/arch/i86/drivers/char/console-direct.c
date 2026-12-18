@@ -148,7 +148,6 @@ void Console_set_vc(int N)
             out->vseg = out->ram_seg;
             if (PC98) {     /* save outgoing attributes to page following ram_seg */
                 fmemcpyw((void *)PageSizeB, out->ram_seg, 0, out->aseg, PageSizeW);
-                out->vseg = out->ram_seg;
                 out->aseg = out->vseg + (PageSizeB >> 4);
             }
             /* restore incoming's screen from its RAM buffer, retarget writes to video */
