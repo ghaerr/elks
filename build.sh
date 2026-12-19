@@ -119,8 +119,6 @@ if [ "$1" = "auto" ]; then
     make kclean || clean_exit 9
     rm bootblocks/*.o
     rm elkscmd/sys_utils/clock.o
-    rm elkscmd/sys_utils/ps.o
-    rm elkscmd/sys_utils/meminfo.o
     rm elkscmd/sys_utils/beep.o
     rm elkscmd/basic/*.o
     make || clean_exit 10
