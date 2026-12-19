@@ -158,7 +158,6 @@ static int kmem_ioctl(struct inode *inode, struct file *file, int cmd, char *arg
         retword = (unsigned)&_heap_all;
         break;
     case MEM_GETJIFFADDR:
-    case MEM_GETUPTIME:
         retword = (unsigned)&jiffies;
         break;
     case MEM_GETSEGALL:
@@ -167,7 +166,9 @@ static int kmem_ioctl(struct inode *inode, struct file *file, int cmd, char *arg
     case MEM_GETDMSG:
         retword = dmesg_seg;
         break;
-        /* fall thru */
+    case MEM_GETKSTACKBYTES:
+        retword = KSTACK_BYTES;
+        break;
     default:
         return -EINVAL;
     }

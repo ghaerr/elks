@@ -36,9 +36,12 @@ unsigned int ds;
 unsigned int heap_all;
 unsigned int seg_all;
 unsigned int taskoff;
-int maxtasks;
 int pmode;
-struct task_struct task_table;
+int maxtasks;
+int kstack_bytes;
+int tasksiz;
+char taskbuf[1024];      /* variable-sized kernel task_struct */
+struct pt_regs *t_regs;
 
 int memread(word_t off, word_t seg, void *buf, int size)
 {
@@ -89,17 +92,18 @@ struct task_struct *find_process(unsigned int seg)
 {
     int i;
     int off = taskoff;
+    struct task_struct *task_table = (struct task_struct *)taskbuf;
 
     for (i = 0; i < maxtasks; i++) {
-        if (memread(off, ds, &task_table, sizeof(task_table)) != sizeof(task_table)) {
+        if (memread(off, ds, taskbuf, sizeof(taskbuf)) != sizeof(taskbuf)) {
             perror("taskinfo");
             exit(1);
         }
-        if ((unsigned)task_table.mm[SEG_CODE] == seg ||
-            (unsigned)task_table.mm[SEG_DATA] == seg) {
-            return &task_table;
+        if ((unsigned)task_table->mm[SEG_CODE] == seg ||
+            (unsigned)task_table->mm[SEG_DATA] == seg) {
+            return task_table;      /* always returns fixed address at taskbuf */
         }
-        off += sizeof(struct task_struct);
+        off += tasksiz;
     }
     return NULL;
 }
@@ -130,8 +134,8 @@ void display_seg(word_t mem)
     printf("   %06lx   %04x   %s %8lu %4d  ",
         addr, segbase, segtype[segflags], segsize << 4, ref_count);
     if (segflags == SEG_FLAG_CSEG || segflags == SEG_FLAG_DSEG) {
-        if ((t = find_process(mem)) != NULL) {
-            process_name(t->t_begstack, t->t_regs.ss);
+        if ((t = find_process(mem)) != NULL) {          /* t -> taskbuf */
+            process_name(t->t_begstack, t_regs->ss);    /* t_regs -> taskbuf */
         }
     }
 
@@ -267,12 +271,17 @@ int main(int argc, char **argv)
         ioctl(fd, MEM_GETHEAP, &heap_all) ||
         ioctl(fd, MEM_GETSEGALL, &seg_all) ||
         ioctl(fd, MEM_GETTASK, &taskoff) ||
+        ioctl(fd, MEM_GETKSTACKBYTES, &kstack_bytes) < 0 ||
         ioctl(fd, MEM_GETMAXTASKS, &maxtasks)) {
           perror("meminfo");
           return 1;
     }
+    tasksiz = offsetof(struct task_struct, t_kstack) + kstack_bytes;
+    t_regs = (struct pt_regs *)&taskbuf[tasksiz];
+    tasksiz += sizeof(struct pt_regs);
+
     pmode = (ds == SEL_KDATA);
-    if (memread(taskoff, ds, &task_table, sizeof(task_table)) != sizeof(task_table)) {
+    if (memread(taskoff, ds, &taskbuf, sizeof(taskbuf)) != sizeof(taskbuf)) {
         perror("taskinfo");
     }
     if (mflag)
