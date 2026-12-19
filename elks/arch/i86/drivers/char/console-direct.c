@@ -84,10 +84,6 @@ struct console {
     unsigned short crtc_base;   /* 6845 CRTC base I/O address */
     seg_t ram_seg;              /* seg_alloc'd back buffer segment (RAM-buffer mode) */
     seg_t aseg;                 /* PC-98 only: attribute segment */
-#ifdef CONFIG_CONSOLE_AMSTRAD_IGA
-    unsigned int crtc_home;     /* home CRTC start (chars) of this VC's page */
-    unsigned int page_words;    /* words in this VC's scroll ring, 0=stock path */
-#endif
     int savex, savey;           /* saved cursor position */
     unsigned char *parmptr;     /* ptr to params */
     unsigned char params[MAXPARMS];     /* ANSI params */
@@ -119,9 +115,7 @@ int kraw;
 static void std_char(Console *, int);
 
 /* low level video output routines */
-#if defined(CONFIG_CONSOLE_AMSTRAD_IGA)
-#include "direct-amstrad.c"
-#elif defined(CONFIG_ARCH_PC98)
+#ifdef CONFIG_ARCH_PC98
 #include "direct-pc98.c"
 #else
 #include "direct-ibmpc.c"
@@ -221,11 +215,6 @@ void INITPROC console_init(void)
     PageSizeW = Width * Height;
     PageSizeB = PageSizeW << 1;
     boot_crtc = peekw(0x63, BIOSSEG);
-
-#ifdef CONFIG_CONSOLE_AMSTRAD_IGA
-    AmstradIgaReadSwitches();
-    AmstradIgaPrintSwitches();
-#endif
 
     output_type = OT_EGA;
     if (peekb(0x49, BIOSSEG) == 7) {
@@ -377,16 +366,6 @@ void INITPROC console_init(void)
             C->Width = crtc_params[dev].w;
             C->Height = crtc_params[dev].h;
             C->crtc_base = crtc_params[dev].crtc_base;
-#ifdef CONFIG_CONSOLE_AMSTRAD_IGA
-            C->crtc_home = C->crtc_offset;
-            C->page_words = (amstrad_iga_active && !UseRambuf &&
-                PageSizeW >= (unsigned int)(Width * Height)) ? PageSizeW : 0;
-            AmstradIgaClearInit(C);
-            if (i == 0 && C->page_words) {
-                SetDisplayPage(C);
-                PositionCursor(C);
-            }
-#endif
             C->savex = C->savey = 0;
             NumConsoles++;
             if (i) DisplayCursor(C, 0);

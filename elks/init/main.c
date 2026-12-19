@@ -37,7 +37,6 @@ struct isa_conf ul0_conf = { ULTRA_IRQ, ULTRA_PORT, ULTRA_RAM, ULTRA_FLAGS };
 struct isa_conf le0_conf = { LANCE_IRQ, LANCE_PORT, 0,      LANCE_FLAGS };
 struct isa_conf mfm_conf = { MFM_IRQ,   MFM_PORT,   0,      MFM_FLAGS };
 struct isa_conf sb_conf =  { SB_IRQ,    SB_PORT,    SB_DMA, SB_FLAGS };
-int iga_opts;                   /* CONFIG_CONSOLE_AMSTRAD_IGA iga= options */
 
 /* internal non-driver declarations */
 #define ENV             1       /* allow environ variables as bootopts*/
@@ -694,10 +693,6 @@ static int INITPROC parse_options(void)
         }
         if (!strncmp(line,"xtide=",6)) {
             ata_mode = (int)simple_strtol(line+6, 10);
-            continue;
-        }
-        if (!strncmp(line,"iga=",4)) {
-            iga_opts = (int)simple_strtol(line+4, 10);
             continue;
         }
         if (!strncmp(line,"heap=",5)) {

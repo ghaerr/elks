@@ -119,7 +119,7 @@ chr_drv.a: $(OBJS)
 KeyMaps/keymaps.h:
 	$(MAKE) -C KeyMaps keymaps.h
 
-console-direct.o: console.c direct-ibmpc.c direct-amstrad.c direct-pc98.c
+console-direct.o: console.c direct-ibmpc.c direct-pc98.c
 
 console-bios.o: console.c
 
