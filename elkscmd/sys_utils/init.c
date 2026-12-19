@@ -280,7 +280,7 @@ pid_t respawn(const char **a)
     if (a[3] == NULL || a[3][1] == '\0') return -1;
 
     pid = fork();
-    if (pid == -1) fatalmsg("No fork (%d)\r\n", errno);
+    if (pid == -1) fatalmsg("Can't fork (%d)\r\n", errno);
     if (pid) debug("spawning %d '%s'\r\n", pid, a[3]);
 
     if (0 == pid) {

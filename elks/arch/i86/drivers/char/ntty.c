@@ -395,6 +395,8 @@ int tty_ioctl(struct inode *inode, struct file *file, int cmd, char *arg)
     register struct tty *tty = determine_tty(inode->i_rdev);
     int ret, dev;
 
+    if (!tty)
+        return -EINVAL;
     switch (cmd) {
     case TCGETS:
         ret = verified_memcpy_tofs(arg, &tty->termios, sizeof(struct termios));
