@@ -144,22 +144,34 @@ int main(int argc, char **argv)
             f_uptime = 1;
             break;
         default:
+        usage:
             printf("Usage: %s: [-lu]\n", progname);
             return 1;
         }
     }
+    if (optind != argc) goto usage;
 
     if ((fd = open("/dev/kmem", O_RDONLY|O_ALT)) < 0) {
         printf("no /dev/kmem\n");
         return 1;
     }
+    if (ioctl(fd, MEM_GETDS, &ds) < 0 ||
+        ioctl(fd, MEM_GETTASK, &off) < 0 ||
+        ioctl(fd, MEM_GETKSTACKBYTES, &kstack_bytes) < 0 ||
+        ioctl(fd, MEM_GETMAXTASKS, &maxtasks) < 0) {
+        printf("mem_ioctl fail\n");
+        return 1;
+    }
+    tasksiz = offsetof(struct task_struct, t_kstack) + kstack_bytes;
+    t_regs = (struct pt_regs *)&taskbuf[tasksiz];
+    tasksiz += sizeof(struct pt_regs);
 
     if (f_uptime) {
         jiff_t uptime;
         unsigned int upoff;
 
         if (ioctl(fd, MEM_GETJIFFADDR, &upoff) < 0) {
-            printf("no mem_ioctl\n");
+            printf("mem_ioctl fail\n");
             return 1;
         }
         jiff_t __far *puptime = _MK_FP(ds, upoff);
@@ -178,17 +190,6 @@ int main(int argc, char **argv)
             days, hours, hours == 1? "": "s", minutes, minutes == 1? "": "s");
         return 0;
     }
-
-    if (ioctl(fd, MEM_GETDS, &ds) < 0 ||
-        ioctl(fd, MEM_GETTASK, &off) < 0 ||
-        ioctl(fd, MEM_GETKSTACKBYTES, &kstack_bytes) < 0 ||
-        ioctl(fd, MEM_GETMAXTASKS, &maxtasks) < 0) {
-        printf("mem_ioctl fail\n");
-        return 1;
-    }
-    tasksiz = offsetof(struct task_struct, t_kstack) + kstack_bytes;
-    t_regs = (struct pt_regs *)&taskbuf[tasksiz];
-    tasksiz += sizeof(struct pt_regs);
 
     printf("  PID");
     if (f_listall) printf("  PPID");
