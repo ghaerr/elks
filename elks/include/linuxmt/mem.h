@@ -7,12 +7,13 @@
 #define MEM_GETDS       5
 #define MEM_GETCS       6
 #define MEM_GETHEAP     7
-#define MEM_GETUPTIME   8
+
 #define MEM_GETFARTEXT  9
 #define MEM_GETMAXTASKS 10
 #define MEM_GETJIFFADDR 11
 #define MEM_GETSEGALL   12
 #define MEM_GETDMSG     13
+#define MEM_GETKSTACKBYTES 14
 
 struct mem_usage {              /* all in Kbytes */
     unsigned int main_free;
