@@ -57,6 +57,7 @@ ELKSWeb/build/runtime/lib/web/webnx.gif    ::lib/web/webnx.gif    :elksweb
 ELKSWeb/build/runtime/lib/web/welcome.htm  ::lib/web/welcome.htm  :elksweb
 cmdr/build/cmdr                            ::bin/cmdr             :cmdr
 scrcap/build/scrcap                        ::bin/scrcap           :scrcap
+teletext/build/teletext                    ::bin/teletext         :teletext
 Gem-elks/build/bin/gem                                          :gem
 Gem-elks/build/bin/gemdesk                                      :gem
 Gem-elks/build/bin/gemclock                                     :gem

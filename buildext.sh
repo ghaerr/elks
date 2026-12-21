@@ -18,6 +18,7 @@
 #       elksdigger      ia16-elf-gcc    Digger for ELKS
 #       cmdr            ia16-elf-gcc    Two-panel ANSI file manager
 #       scrcap          ia16-elf-gcc    CGA/HP monochrome screenshot utility
+#       teletext        ia16-elf-gcc    40x25 colour teletext reader
 #       elksweb         ia16-elf-gcc    Direct-console and Nano-X graphical HTTP browsers
 #       owc_libc        OpenWatcom      ELKS C Library compiled by OWC
 #       owc_elkscmd     OpenWatcom      Some elkscmd/ programs compiled by OWC
@@ -395,6 +396,19 @@ scrcap()
     echo "scrcap build complete"
 }
 
+teletext()
+{
+    echo "Building teletext..."
+    cd "$TOPDIR/extapps"
+    if [ ! -d teletext ] ; then
+        git clone https://github.com/l00nix/teletext.git teletext
+    fi
+    cd teletext
+    git pull --ff-only
+    sh build.sh
+    echo "teletext build complete"
+}
+
 # build all extapps repos
 make_all()
 {
@@ -406,6 +420,7 @@ make_all()
     elksweb
     cmdr
     scrcap
+    teletext
     gem
     if [ -n "$WATCOM" ] ; then
         owc_libc
