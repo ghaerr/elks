@@ -168,7 +168,8 @@ endif
 endif
 
 ifdef CONFIG_APPS_HD
-    TAGS = :*|
+	TAGS = :*|
+	CONFIG_APP_MAN_PAGES=y
 endif
 
 #
