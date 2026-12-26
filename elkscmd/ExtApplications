@@ -46,8 +46,9 @@ microwindows/src/bin/nxselect                       :nanox  :1232c
 microwindows/src/demos/nanox/images/girl1.jpg ::lib/girl1.jpg :nanox
 microwindows/src/demos/nanox/images/earth.jpg ::lib/earth.jpg :nanox
 dflat/memopad                                       :dflat              :2880k
-ELKSWeb/build/elksweb                      ::bin/elksweb          :elksweb
+ELKSWeb/build/elksweb                      ::bin/web              :elksweb
 ELKSWeb/build/nanox/webnx                  ::bin/webnx            :elksweb
+ELKSWeb/man/web.1                          ::lib/man1/web.1       :elksweb
 ELKSWeb/build/runtime/lib/web/chart.gif    ::lib/web/chart.gif    :elksweb
 ELKSWeb/build/runtime/lib/web/color.htm    ::lib/web/color.htm    :elksweb
 ELKSWeb/build/runtime/lib/web/elksweb.gif  ::lib/web/elksweb.gif  :elksweb
