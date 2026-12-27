@@ -71,5 +71,11 @@ These commands execute the  same  binary  under  different  names.  These
 commands  provide  a  lightweight  non-interactive command-line method of
 downloading a file or inspecting the status of a web page. Data retrieved
 are written to standard output.
+
+If an http server replies with an error, such as 404 for a file it does not
+have, the error is reported, nothing is written to standard output and the
+exit status is 1. With
+.B \-h
+the reply is written whatever it is.
 .SH AUTHOR
      Michael Temari <Michael@TemWare.Com>
