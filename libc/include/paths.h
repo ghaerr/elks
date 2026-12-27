@@ -22,6 +22,7 @@
 #define _PATH_TERMCAP   "/etc/termcap"
 #define _PATH_UTMP      "/etc/utmp"
 #define _PATH_MANPAGES  "/lib"
+#define _PATH_MANURL    "http://ept-repo.com/man"
 #define _PATH_LOCALE    "/lib/locale"
 #define _PATH_CRONDIR   "/lib/cron"
 #define _PATH_CRONTAB   "/lib/cron/root"
