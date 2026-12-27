@@ -25,6 +25,11 @@ operand is given, then
 will only look in that section of the manual, rather than all the sections
 which is the default.
 .PP
+A page that is not found on this system is looked up on the network, if it is
+running, and displayed without being installed. See
+.SB MANURL
+below.
+.PP
 Here is a list of the manual sections:-
 .PP
 1 Program or shell commands
@@ -63,6 +68,9 @@ Force quiet output.
 .B man ls
 # Display the manual page for ls
 .IP
+.B MANURL= man ls
+# The same, but do not use the network
+.IP
 .B man -w cp
 # Display the location of man page for cp
 .SH ENVIRONMENT
@@ -75,6 +83,13 @@ to be searched, and the search order.
 .TP
 .SB MANPATH
 A colon separated list of directories to search for a manual page tree.
+.TP
+.SB MANURL
+Where to get pages that are not on this system, by default
+http://ept-repo.com/man. The page is read with
+.BR urlget (1)
+from MANURL/page, or from MANURL/section/page if a section is given.
+If set to nothing, the network is not used.
 .TP
 .SB PAGER
 The name of the program to be used to display the manual page.
@@ -106,4 +121,5 @@ Al Riddoch (ajr@ecs.soton.ac.uk) (this manpage)
 .SH SEE ALSO
 .BR more (1),
 .BR compress (1),
+.BR urlget (1),
 .BR cat (1).

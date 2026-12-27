@@ -254,6 +254,7 @@ int httpget(char *host, int port, char *user, char *pass, char *path,
 
    int fd, skip, s, s2;
    int len = 0;
+   int first = 1;
    char *a, *qs;
 
    if (port == 0)
@@ -300,6 +301,12 @@ int httpget(char *host, int port, char *user, char *pass, char *path,
 
    skip = 1;
    while ((s = read(fd, buffer, sizeof(buffer))) > 0) {
+   	if (first && !headers && s > 9 && buffer[9] != '2') {	/* "HTTP/1.x 2xx" */
+		errmsg("%s: HTTP error %.3s", path, &buffer[9]);
+		net_close(fd, 1);
+		return 1;
+   	}
+   	first = 0;
    	if (skip) {
    		s2 = skipit(buffer, s, &skip);
    		if (headers)
