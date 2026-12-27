@@ -329,7 +329,7 @@ struct cmd_list_s {
 
   { "so", 3, 0 },
 
-  { "\0\0", 0 }
+  { "\0\0", 0, 0 }
 };
 
 /****************************************************************************
@@ -1044,7 +1044,7 @@ int main(int argc, char **argv)
 
    if (find_page(manname, mansect) < 0
        && (flg_w || strchr(manname, '/') || fetch_page(manname, mansect) < 0)) {
-      if (mansect > 0)
+      if (mansect)
          fprintf(stderr, "No entry for %s in section %s of the manual.\n",
 	                  manname, mansect);
       else
