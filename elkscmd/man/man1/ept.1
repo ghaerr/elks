@@ -1,0 +1,134 @@
+.TH EPT 1
+.SH NAME
+ept \- ELKS Package Tool
+.SH SYNOPSIS
+.nf
+\fBept list\fR [\fB\-n\fR]
+\fBept search\fR [\fB\-n\fR] [\fItext\fR]
+\fBept install\fR [\fB\-n\fR] [\fB\-r\fR] \fIpkg\fR|\fIpath\fR ...
+\fBept update\fR
+\fBept remove\fR \fIpkg\fR ...
+.fi
+.SH DESCRIPTION
+\fIept\fR installs and updates programs from HTTP package repositories,
+and checks every file it downloads. Every command but \fBremove\fR
+fetches the package lists first. If a repository cannot be reached,
+\fBlist\fR and \fBsearch\fR use its list saved from last time.
+.SH COMMANDS
+.TP 8
+.B list
+Show each package with its version, size and description. The version
+reads \fB1.1\fR if the package is not installed, \fB[1.1]\fR if it is,
+\fB[1.0]>1.1\fR if there is an update, and \fB[d25d1ab] 1.1\fR if it was
+installed from the other channel. An installed package that no
+repository has any more shows \fB\-\fR for its size. Sizes count each
+file as whole 1K blocks, as on disk.
+.TP
+.B search
+Show each package with its description, or only those with \fItext\fR in
+the name or description, in any case.
+.TP
+.B install
+Install or update the packages named. It shows the space and files
+needed next to what is free, and asks once. Only files that changed
+are downloaded. Scripts answer with: echo | ept install \fIpkg\fR
+.IP
+A \fIpath\fR (anything with a /, such as bin/ls) is a file of ELKS
+itself, from a build of ELKS's latest code. It is checked and asked
+about like a package's files, and replaces the old file, keeping its
+mode. It belongs to no package: \fBupdate\fR and \fBremove\fR leave it
+alone.
+.TP
+.B update
+Update everything installed, each package from the channel it was
+installed from. It shows what would change and asks once.
+.TP
+.B remove
+Remove the packages named and their files.
+.SH OPTIONS
+.TP 8
+.B \-n
+Use the nightly builds: development builds of the latest code, for
+testing. They can be broken. A package installed with \fB\-n\fR stays
+nightly for \fBupdate\fR until it is installed again without it.
+.TP
+.B \-r
+Download every file of the packages again, changed or not.
+.SH REPOSITORIES
+The repositories are the \fBREPO=\fR lines of \fI/etc/ept.cfg\fR, up to 8.
+Without that file, or without a REPO= line in it, http://ept-repo.com is
+used; ept does not create the file.
+.PP
+A package comes from the last repository that has it, except ept
+itself, which only comes from the first. To add a repository, list
+http://ept-repo.com first:
+.PP
+.nf
+REPO=http://ept-repo.com
+REPO=http://host[:port][/path]
+.fi
+.PP
+Every repository can replace any file on the system: only add ones you
+trust.
+.SH FILES
+.TP 20
+.I /etc/ept.cfg
+the repositories
+.TP
+.I /etc/ept/inst
+what is installed, one line per file
+.TP
+.I /etc/ept/index
+the saved package lists (nindex for nightlies,
+.br
+index.1 and so on for more repositories)
+.SH EXAMPLES
+.nf
+ept list | more
+ept search ssh
+ept install fetch
+ept install -n w16
+ept install bin/ls
+ept update
+.fi
+.SH NOTES
+Tiny ept, for floppy systems, has no \fBsearch\fR, \fBupdate\fR,
+\fB\-n\fR or \fB\-r\fR, and only uses the stable builds of
+http://ept-repo.com. It downloads every file of a package each time,
+starts a dropped download over, never updates itself, and does not list
+packages that no repository has any more. \fBept install ept\fR replaces
+it with the full ept.
+.SH DIAGNOSTICS
+Tiny ept prints \fB...\fR while it fetches, installs or removes, and
+reports errors as numbers, followed by the file or package concerned.
+Only \fBcannot connect\fR is in words: the network is not running (see
+\fBnet start\fR), or the server cannot be reached.
+.TP 6
+.B e2
+connection lost
+.TP
+.B e3
+server error: a file or its checksum was not sent
+.TP
+.B e4
+write error; the disk may be full
+.TP
+.B e5
+checksum mismatch: the download was damaged
+.TP
+.B e6
+cannot write the file
+.TP
+.B e7
+unusable package list
+.TP
+.B e8
+bad path
+.TP
+.B e9
+no package of that name
+.TP
+.B e10
+that package is not installed
+.SH SEE ALSO
+https://github.com/sammothxc/ept
