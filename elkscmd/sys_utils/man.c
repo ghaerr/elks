@@ -38,8 +38,10 @@
 #include <paths.h>
 #ifdef _M_I86			/* ELKS */
 #define MORE			"more"
+#define DEFAULT_MANURL		"http://ept-repo.com/man" /* for pages not found here */
 #else					/* Host */
 #define MORE			"less -R"
+#define DEFAULT_MANURL		""	/* not on the network */
 #endif
 
 /* default .TH [extra1] value */
@@ -113,9 +115,6 @@ void close_page(void);
 int do_argvcmd(int cmd_id);
 int do_noargs(int cmd_id);
 void build_headers(void);
-
-/* default place for pages that are not on this system */
-#define DEFAULT_MANURL	"http://ept-repo.com/man"
 
 /* Read a page from the network: $MANURL/name, or $MANURL/sect/name */
 int fetch_page(char *name, char *sect)
