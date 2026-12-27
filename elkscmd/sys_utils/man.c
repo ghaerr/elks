@@ -11,6 +11,7 @@
  *   MANPATH=/lib/man:/usr/man	# Directories to search for man tree.
  *   PAGER=more				# pager progam to use.
  *   PATH=...				# Search for gzip/uncompress
+ *   MANURL=http://host/man	# Where to get pages not found here; empty: nowhere
  *
  * The program will display documents that are either in it's own "nroff -man"
  * like format or in "catman" format, it will not correctly display pages in
@@ -58,6 +59,7 @@ int ifd_class = 0;		/* Type of ifd, 0=stdin, 1=file, 2=pipe */
 char whitespace[256];
 char word[80];			/* Current word */
 int  no_nl=1;			/* Next NL in input file is ignored */
+int  first_ch = 0;	/* Read before the rest of the file, if set */
 int  catmode = 1;		/* Have we seen a '.XX' command ? */
 
 int  keep_nl = 0;		/* How many nl to keep til eof */
@@ -107,9 +109,41 @@ int do_command(void);
 int do_argvcmd(int cmd_id);
 int fetch_word(void);
 int open_page(char * name);
+void close_page(void);
 int do_argvcmd(int cmd_id);
 int do_noargs(int cmd_id);
 void build_headers(void);
+
+/* default place for pages that are not on this system */
+#define DEFAULT_MANURL	"http://ept-repo.com/man"
+
+/* Read a page from the network: $MANURL/name, or $MANURL/sect/name */
+int fetch_page(char *name, char *sect)
+{
+   char buf[PATH_MAX];
+   char *p, *url = getenv("MANURL");
+   int ch;
+
+   if (!url) url = DEFAULT_MANURL;
+   if (!*url || strlen(url) > PATH_MAX - 40) return -1;
+   /* the name goes through the shell, and . is a directory */
+   if (*name == '.') return -1;
+   for (p = name; *p; p++)
+      if (!isalnum((unsigned char)*p) && !strchr("._+-", *p)) return -1;
+   if (sect && (!isdigit(*sect) || sect[1])) return -1;
+
+   sprintf(buf, "urlget %s/%s%s%.14s", url, sect? sect: "", sect? "/": "", name);
+   fprintf(stderr, "Looking for %s on the network...\n", name);
+   ifd = popen(buf, "r");
+   if (ifd == 0) return -1;
+   ifd_class = 2;
+   if ((ch = fgetc(ifd)) == EOF) {	/* no such page, or no network */
+      close_page();
+      return -1;
+   }
+   ungetc(ch, ifd);
+   return 0;
+}
 
 int find_page(char *name, char *sect)
 {
@@ -303,7 +337,7 @@ struct cmd_list_s {
 void do_file(void)
 {
    int nl;
-   ungetc('\r', ifd);
+   first_ch = '\r';
 
    while ((nl=fetch_word())>=0)
    {
@@ -376,6 +410,17 @@ void do_file(void)
    page_break();
 }
 
+/* fgetc(ifd), after first_ch. ungetc can't be relied on for that: it holds
+ * one character, which fetch_page may have used */
+int next_ch(void)
+{
+   int ch = first_ch;
+
+   if (ch == 0) return fgetc(ifd);
+   first_ch = 0;
+   return ch;
+}
+
 int fetch_word(void)
 {
    static int col = 0;
@@ -387,7 +432,7 @@ int fetch_word(void)
 
    if (!catmode && !no_fill) p++;
 
-   while ((ch=fgetc(ifd)) != EOF && isspace(ch)) {
+   while ((ch=next_ch()) != EOF && isspace(ch)) {
       if (nl && no_fill && ch != '.' && ch != '\n') break;
       if (nl && !catmode && ch == '\n') {
          *whitespace=0;
@@ -492,7 +537,7 @@ int do_command(void)
          fprintf(stderr, "Cannot open .so file %s\n", word);
 	 return -1;
       }
-      ungetc('\r', ifd);
+      first_ch = '\r';
       break;
 
    default:
@@ -996,7 +1041,8 @@ int main(int argc, char **argv)
       exit(1);
    }
 
-   if (find_page(manname, mansect) < 0) {
+   if (find_page(manname, mansect) < 0
+       && (flg_w || strchr(manname, '/') || fetch_page(manname, mansect) < 0)) {
       if (mansect > 0)
          fprintf(stderr, "No entry for %s in section %s of the manual.\n",
 	                  manname, mansect);
