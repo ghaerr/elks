@@ -10,10 +10,11 @@
  *
  *   ept list [-n]                 what the repositories have, and what is installed
  *   ept search [-n] [<text>]      packages by name or description     (full only)
- *   ept install [-n] [-r] <pkg> ...   install or update packages      (-r full only)
+ *   ept install [-n] [-r] <pkg> ...   install or update packages      (options full only)
+ *   ept install <path> ...        ELKS's own file (bin/ls), from <repo>/elks/<path>
  *   ept update                    update everything installed         (full only)
  *   ept remove <pkg> ...          remove packages
- *   -n   the nightly builds instead of the tagged releases
+ *   -n   the nightly builds instead of the tagged releases (full only)
  *   -r   fetch every file of the packages again, changed or not
  *
  * install first shows the space and files it needs against what is free on
@@ -28,12 +29,15 @@
  * installs the ept package first and stops.
  *
  * Tiny ept has the repository built in and looks it up with DNS alone (no
- * /etc/ept.cfg, no /etc/hosts, no stdio). "ept install ept" replaces it with
+ * /etc/ept.cfg, no /etc/hosts, no stdio). It takes no options, so it only
+ * uses the stable builds. "ept install ept" replaces it with
  * the full ept, which carries on with the same files.
  *
  * All it relies on is the repository format, which every ept shares:
- *   <repo>/index         first line "#ept1", last line "#end", other "#" lines
- *                        ignored; one line per file: name version md5 size mode dest
+ *   <repo>/index         first line "#ept1", last line "#end"; in between, one
+ *                        line per file: name version md5 size mode dest, and
+ *                        after a package's files "#d <name> <description>".
+ *                        Other "#" lines are ignored.
  *   <repo>/pool/<name><dest>   each file
  *   <repo>/nightly/...   the same again for the nightly builds
  * and the installed list /etc/ept/inst: name version md5 dest channel (s or n)
@@ -64,16 +68,17 @@
 #define TRIES       3           /* tries per download */
 #define DIR         ROOT "/etc/ept"
 #define INDEX       DIR "/index"
+#define RINDEX      (INDEX + sizeof(INDEX) - 7)    /* its "/index": the remote name */
 #define NINDEX      DIR "/nindex"
 #define DB          DIR "/inst"
 #define DBNEW       DIR "/inst.new"
 #ifndef TINY
-#define VERSION     "2.0"
+#define VERSION     "2.5"
 #define VMAJOR      2           /* VERSION in numbers, for "#min" */
-#define VMINOR      0
+#define VMINOR      5
 #define CONFIG      ROOT "/etc/ept.cfg"
 #define INDEXNEW    DBNEW       /* the temporary files are never needed at once: */
-#define DESC        DBNEW       /* a new list, a new installed list, descriptions */
+                                /* a new list, a new installed list */
 #define SELF        "/bin/ept"
 #define MAXREPO     8
 #define URLSZ       160
@@ -82,11 +87,7 @@
 #endif
 #endif
 
-#ifdef OLD_RESOLV               /* ELKS libc before in_resolv() took ancount */
-#define resolve(h)  in_resolv(h, NULL)
-#else
 #define resolve(h)  in_resolv(h, NULL, NULL)
-#endif
 
 static char buf[1024];          /* network and copying */
 #ifdef TINY
@@ -106,10 +107,18 @@ static char rpath[200];         /* the file being downloaded */
 #ifdef TINY
 static ipaddr_t ip;             /* the repository's address, once looked up */
 #endif
+#ifdef TINY                     /* the stable channel only */
+#define chan        ""
+#define idx         INDEX
+static const char cname[] = " s\n";
+#else
 static char *chan = "";         /* -n: "/nightly" */
 static char *idx = INDEX;       /* the list of the channel */
 static char cname[] = " s\n";  /* the channel in the installed list */
+#endif
 static char *f[6];              /* fields of the current line */
+static char fver[256];          /* the version findrepo() found, or being installed;
+                                   ept list: the description */
 
 #ifdef TINY                     /* the one repository */
 #define RHOST       REPOHOST
@@ -131,7 +140,6 @@ static int listing;             /* ept list: an old package list beats none */
 static int fresh;               /* -r: fetch every file again */
 static unsigned long from;      /* bytes of the file already fetched: where to resume */
 static int anyn, got;           /* a package came from the nightly builds; files fetched */
-static char fver[256];          /* the version findrepo() found, or being installed */
 static char *text;              /* ept search: what to look for */
 static int matches;             /* packages search found */
 static int newer;               /* the list just fetched needs a newer ept */
@@ -228,6 +236,13 @@ static void out(const char *s)
     write(STDOUT_FILENO, s, strlen(s));
 }
 
+/* a message: its text, or in tiny ept a code that the man page explains */
+#ifdef TINY
+#define MSG(text, code)  code
+#else
+#define MSG(text, code)  text
+#endif
+
 static void say(const char *a, const char *b)
 {
     write(STDERR_FILENO, "ept: ", 5);
@@ -255,6 +270,12 @@ static unsigned long atoun(const char *s, int base)
     while (*s >= '0' && *s < '0' + base)
         n = n * base + (*s++ - '0');
     return n;
+}
+
+/* a file size field in K, rounded up to whole 1K blocks as on disk */
+static unsigned kb(const char *s)
+{
+    return (atoun(s, 10) + 1023) >> 10;
 }
 
 /* ---- reading lists line by line */
@@ -357,8 +378,8 @@ static void onalarm(int sig)
 static int get(const char *rpath, int fd, long size, const char *sum)
 {
     int s, n, i, hdr = 1, nl = 0, slen = 0, rc = -1;
-    unsigned long total = 0, mark = size;
-    char status[12];
+    unsigned long total = 0, mark = size, len = 0;
+    char status[12], *p;
     struct sockaddr_in a;
 
 #ifndef TINY
@@ -366,7 +387,7 @@ static int get(const char *rpath, int fd, long size, const char *sum)
 #endif
 
 #ifdef TINY
-    why = "cannot reach " REPOHOST;
+    why = "cannot connect";             /* no code: a new user meets this one first */
 #else
     strcpy(whyb, "cannot reach ");
     strcat(whyb, RHOST);
@@ -392,11 +413,11 @@ static int get(const char *rpath, int fd, long size, const char *sum)
     if (!(a.sin_addr.s_addr = RIP)
             || in_connect(s, (struct sockaddr *)&a, sizeof(a), 10) < 0)
         goto done;
-    why = "connection lost";
+    why = MSG("connection lost", "e2");
     strcpy(buf, "GET ");
 #ifdef TINY
     strcat(buf, rpath);
-    strcat(buf, " HTTP/1.0\r\nHost: " REPOHOST "\r\nUser-Agent: ept-tiny\r\nConnection: close\r\n\r\n");
+    strcat(buf, " HTTP/1.0\r\nHost: " REPOHOST "\r\nUser-Agent: et\r\n\r\n");
 #else
     strcat(buf, RBASE);
     strcat(buf, rpath);
@@ -431,6 +452,9 @@ static int get(const char *rpath, int fd, long size, const char *sum)
         }
         if (hdr)
             continue;
+        for (p = buf; p + 16 < buf + i; p++)    /* the header just ended: its length */
+            if (!strncmp(p, "Content-Length: ", 16))
+                len = atoun(p + 16, 10);
 #ifndef TINY
         if (from && !strncmp(status + 9, "20", 2)) {    /* the reply to a resume */
             if (status[11] == '6')
@@ -445,8 +469,8 @@ static int get(const char *rpath, int fd, long size, const char *sum)
             from = 0;
         }
 #endif
-        if (slen < sizeof(status) || strncmp(status, "HTTP/1.", 7) || strncmp(status + 9, "200", 3)) {
-            why = "server error";
+        if (slen < sizeof(status) || status[9] != '2') {        /* "HTTP/1.x 2xx" */
+            why = MSG("server error", "e3");
 #ifndef TINY
             if (!strncmp(status + 9, "404", 3)) {
                 why = "not found";
@@ -457,7 +481,7 @@ static int get(const char *rpath, int fd, long size, const char *sum)
         }
         n -= i;
         if (write(fd, buf + i, n) != n) {
-            why = "write error";
+            why = MSG("write error", "e4");
             goto done;
         }
         md5_add(buf + i, n);
@@ -467,8 +491,10 @@ static int get(const char *rpath, int fd, long size, const char *sum)
             mark += size;
         }
     }
+    if (size < 0 && len)
+        size = len;                     /* not known before: as the server says */
     if (n >= 0 && !hdr && (size < 0 || total == size)) {
-        why = "checksum mismatch";
+        why = MSG("checksum mismatch", "e5");
         if (!sum || !md5_check(sum))
             rc = 0;
     }
@@ -508,7 +534,7 @@ static int replace(const char *from, const char *to)
 {
     unlink(to);
     if (put(from, to) != 0) {
-        say("cannot write ", to);
+        say(MSG("cannot write ", "e6 "), to);
         unlink(from);
         return -1;
     }
@@ -533,13 +559,13 @@ static int fetch(const char *rpath, const char *file, long size, const char *sum
         if ((fd = open(file, from ? O_WRONLY : O_WRONLY | O_CREAT | O_TRUNC, 0644)) < 0
                 || lseek(fd, from, SEEK_SET) < 0) {
 #endif
-            say("cannot write ", file);
+            say(MSG("cannot write ", "e6 "), file);
             return -1;
         }
         rc = get(rpath, fd, size, sum);
         if (close(fd) < 0) {
             rc = -1;
-            why = "write error";
+            why = MSG("write error", "e4");
         }
         if (rc == 0)
             return 0;
@@ -559,7 +585,7 @@ static int fetch(const char *rpath, const char *file, long size, const char *sum
             select(0, NULL, NULL, NULL, &tv);
         }
 #endif
-        say("retrying", "");
+        say(MSG("retrying", "..."), "");
     }
 #ifndef TINY
     if (!(notfound && quiet))
@@ -606,14 +632,12 @@ static void checkline(char *s)
 static int update(void)
 {
     mkdir(DIR, 0755);
-    strcpy(rpath, chan);
-    strcat(rpath, "/index");
-    if (fetch(rpath, idx, -1, NULL) != 0)
+    if (fetch(RINDEX, idx, -1, NULL) != 0)
         return -1;
     lines = known = last = 0;
     eachline(idx, checkline);
     if (!known || !last) {              /* a newer format, or cut short */
-        say("unusable package list", "");
+        say(MSG("unusable package list", "e7"), "");
         unlink(idx);
         return -1;
     }
@@ -669,23 +693,10 @@ bad:
     exit(1);
 }
 
-/* the repositories of the config; without a config, write the full ept's */
+/* the repositories of the config; without any, the default */
 static void readcfg(void)
 {
-    static const char cfg[] =
-        "# ept repositories, one REPO= line each.\n"
-        "# WARNING: every repository can replace any file on this system.\n"
-        "# Only add ones you trust. Only the FIRST can update ept; add others\n"
-        "# below it: for other packages, a later line overrides an earlier one.\n"
-        "\n"
-        "REPO=" DEFREPO "\n";
-    int fd;
-
-    if (eachline(CONFIG, cfgline) < 0
-            && (fd = open(CONFIG, O_WRONLY | O_CREAT | O_EXCL, 0644)) >= 0) {
-        write(fd, cfg, sizeof(cfg) - 1);
-        close(fd);
-    }
+    eachline(CONFIG, cfgline);
     if (!nrepo)
         cfgline((char *)"REPO=" DEFREPO);
 }
@@ -720,7 +731,7 @@ static void selfupdate(void)
     fresh = 0;
     if (install("ept") == 0) {
         if (got)
-            out("ept is updated: run the command again\n");
+            out("ept updated: run it again\n");
         else                            /* what it has is this one */
             say("no newer ept in ", repos[0]);
     }
@@ -730,12 +741,12 @@ static void selfupdate(void)
 /* fetch the package list of the repository in use */
 static int fetchlist(void)
 {
-    out("Fetching http://");
-    out(repos[repo] + 7);
+    out("Fetching ");
+    out(repos[repo]);                   /* http://... as configured */
     out(chan);
     out("/index\n");
     strcpy(rpath, chan);
-    strcat(rpath, "/index");
+    strcat(rpath, RINDEX);
     if (fetch(rpath, INDEXNEW, -1, NULL) != 0)
         return -1;
     lines = known = last = newer = 0;
@@ -772,7 +783,7 @@ static int update(void)
         } else if (quiet && notfound)
             none++;
         else if (listing && access(idx, 0) == 0) {
-            out("Showing the saved package list\n");
+            out("Using the saved package list\n");
             LIVE |= 1 << i;
         } else if (nrepo > 1)
             say("skipping ", repos[i]);
@@ -816,40 +827,36 @@ static int findrepo(char *name)
 #endif
 
 /* ---- list */
-static char inst[512];          /* installed packages: " name version" each */
+static char inst[512];          /* installed packages: " name version channel " each;
+                                   ept list makes the channel upper case once shown */
 #ifdef TINY
 static char prev[256], avail[256]; /* fields of a line fit */
 #endif
-static unsigned long total;
+static unsigned total;          /* K, each file a whole number of 1K blocks */
 #ifndef TINY
-static char ich;                /* the channel of the last instver() found */
+static char *ich;               /* in inst, the channel of the last instver() found */
 static int cur, show;           /* the repository listed; its package is shown */
 #endif
+#define NAMEW 9                 /* the name column: 8.3 names, and a space */
 
 static char *instver(const char *name);
 
 static void instline(char *s)
 {
+    int i;
+
     if (split(s) != 5 || instver(f[0]))
         return;
 #ifndef TINY
     if (f[4][0] == 'n')
         anyn = 1;
 #endif
-#ifdef TINY
-    if (strlen(inst) + strlen(f[0]) + strlen(f[1]) + 3 < sizeof(inst)) {
-#else
     if (strlen(inst) + strlen(f[0]) + strlen(f[1]) + 5 < sizeof(inst)) {
-#endif
+        for (i = 0; i < 3; i++) {       /* " name version channel " */
+            strcat(inst, " ");
+            strcat(inst, f[i == 2 ? 4 : i]);
+        }
         strcat(inst, " ");
-        strcat(inst, f[0]);
-        strcat(inst, " ");
-        strcat(inst, f[1]);
-        strcat(inst, " ");
-#ifndef TINY
-        strcat(inst, f[4]);             /* " name version channel " */
-        strcat(inst, " ");
-#endif
     }
 }
 
@@ -868,7 +875,7 @@ static char *instver(const char *name)
                 memcpy(v, p, e - p);
                 v[e - p] = '\0';
 #ifndef TINY
-                ich = e[1];
+                ich = e + 1;
 #endif
                 return v;
             }
@@ -876,23 +883,36 @@ static char *instver(const char *name)
     return NULL;
 }
 
+/* "[v]", the installed version, into buf (free while listing) */
+static char *inbrackets(const char *v)
+{
+    strcpy(buf, "[");
+    strcat(buf, v);
+    strcat(buf, "]");
+    return buf;
+}
+
+/* s padded to w columns, with at least one space after it */
 static void pad(const char *s, int w)
 {
     out(s);
-    for (w -= strlen(s); w > 0; w--)
+    w -= strlen(s);
+    do
         out(" ");
+    while (--w > 0);
+}
+
+/* a "#d <name> <description>" line after prev's files: its description, into
+   fver (free until listline() calls findrepo() for the next package) */
+static void descline(char *s)
+{
+    int n = strlen(prev);
+
+    if (!strncmp(s, "#d ", 3) && !strncmp(s + 3, prev, n) && s[n + 3] == ' ')
+        strcpy(fver, s + n + 4);
 }
 
 #ifndef TINY
-/* the description of pkg, into avail */
-static void descline(char *s)
-{
-    int n = strlen(pkg);
-
-    if (!strncmp(s, pkg, n) && s[n] == ' ')
-        strcpy(avail, s + n + 1);
-}
-
 /* does s have the search text in it, in any case? */
 static int hastext(const char *s)
 {
@@ -909,6 +929,32 @@ static int hastext(const char *s)
 }
 #endif
 
+/* the version and size columns, which share 19: nv, installed "[nv]", or
+   "[v]" sep nv with v cut to fit (full ept); "[2.2]>2.3" is an update */
+static void verout(char *v, char *nv, char *sep, unsigned k)
+{
+    char *s = num(k);
+#ifndef TINY
+    int n;
+#endif
+
+    if (!v)
+        v = nv;
+    else if (strcmp(v, nv)) {
+#ifndef TINY
+        n = 14 - strlen(s) - strlen(nv);
+        if (n > 0 && strlen(v) > n)
+            v[n] = '\0';                /* cut the installed version to fit */
+#endif
+        strcat(inbrackets(v), sep);
+        v = strcat(buf, nv);
+    } else
+        v = inbrackets(v);
+    pad(v, 18 - strlen(s));
+    out(s);
+    out("K");
+}
+
 static void showpkg(void)
 {
     char *v;
@@ -919,125 +965,104 @@ static void showpkg(void)
     if (!show)
         return;                         /* another repository provides it */
     if (text) {                         /* ept search: the name and description */
-        pkg = prev;
-        avail[0] = '\0';
-        eachline(DESC, descline);
-        if (hastext(prev) || hastext(avail)) {
-            pad(prev, 15);
-            out(avail);
+        if (hastext(prev) || hastext(fver)) {
+            pad(prev, NAMEW);
+            out(fver);
             out("\n");
             matches++;
         }
         return;
     }
 #endif
-    pad(prev, 15);
-    pad(avail, 13);
-    pad("", 5 - strlen(num((total + 1023) / 1024)));
-    out(num((total + 1023) / 1024));
-    out("K");
-    if ((v = instver(prev)) != NULL) {
-        out("  [installed");
-#ifdef TINY
-        if (strcmp(v, avail)) {
-            out(" ");
-            out(v);
-        }
+    pad(prev, NAMEW);
+    v = instver(prev);                  /* from the other channel "[d25d1ab] 2.1" */
+#ifdef TINY                             /* stable only: an other version is an update */
+    verout(v, avail, ">", total);
 #else
-        if (strcmp(v, avail) || (ich == 'n') != (*chan != 0)) {
-            out(" ");
-            out(v);                     /* another version, or channel */
-            if (ich == 'n')
-                out(" nightly");
-        }
+    verout(v, avail, v && *ich == cname[1] ? ">" : " ", total);
 #endif
-        out("]");
+#ifndef TINY
+    if (v)
+        *ich &= ~32;                    /* shown: not gone */
+#endif
+    if (fver[0]) {                      /* the description, after the size; */
+        out(" ");                       /* the server cuts it to fit the line */
+        out(fver);
     }
     out("\n");
 }
 
 static void listline(char *s)
 {
+    descline(s);
     if (!pkgline(s))
         return;
     if (strcmp(f[0], prev)) {
         showpkg();
         strcpy(prev, f[0]);
         strcpy(avail, f[1]);
-        total = 0;
+        total = kb(f[3]);
 #ifndef TINY
-        total = atoun(f[3], 10);
         show = findrepo(prev) == cur;   /* reads other lists: f[] is done with */
-        return;
 #endif
+        fver[0] = '\0';                 /* no description yet (after findrepo(), which uses fver) */
+        return;
     }
-    total += atoun(f[3], 10);
+    total += kb(f[3]);
 }
 
-#ifdef TINY
+#ifndef TINY
+/* the installed packages that no package list has: those not shown */
+static void gone(void)
+{
+    char *p = inst, *n, *v;
+
+    for (;;) {                          /* " name version channel " each */
+        while (*p == ' ')
+            p++;
+        if (!*p)
+            return;
+        n = p;
+        p = strchr(p, ' ');
+        *p++ = '\0';
+        v = p;
+        p = strchr(p, ' ');
+        *p++ = '\0';
+        if (*p++ >= 'a') {
+            pad(n, NAMEW);
+            pad(inbrackets(v), 18);
+            out("-\n");
+        }
+    }
+}
+#endif
+
 static int list(void)
 {
     inst[0] = ' ';
     eachline(DB, instline);
+#ifdef TINY
     eachline(idx, listline);
     showpkg();
-    return 0;
-}
 #else
-/* an installed package that no package list has */
-static void goneline(char *s)
-{
-    char *v;
-    int c;
-
-    if (split(s) != 5 || !strcmp(f[0], prev))
-        return;
-    strcpy(prev, f[0]);
-    v = f[1];                           /* findrepo() reuses f[] */
-    c = f[4][0];
-    if (findrepo(prev) >= 0)
-        return;
-    pad(prev, 15);
-    pad("-", 13);
-    pad("", 5);
-    out("-  [installed ");
-    out(v);
-    if (c == 'n')
-        out(" nightly");
-    out("]\n");
-}
-
-static int list(void)
-{
-    inst[0] = ' ';
-    eachline(DB, instline);
     for (cur = 0; cur < nrepo; cur++) {
         if (!(LIVE & 1 << cur))
             continue;
         setrepo(cur);
-        if (text) {                     /* its descriptions, if it has any */
-            strcpy(rpath, chan);
-            strcat(rpath, "/desc");
-            quiet = 1;
-            fetch(rpath, DESC, -1, NULL);
-            quiet = 0;
-        }
         prev[0] = '\0';
         eachline(idx, listline);
         showpkg();
     }
     if (text) {
-        unlink(DESC);
         if (matches)
             return 0;
         say("no package matches ", text);
         return 1;
     }
-    prev[0] = '\0';
-    eachline(DB, goneline);
+    gone();                             /* not in tiny: it has no room */
+#endif
     return 0;
 }
-#endif
 
 /* ---- install */
 
@@ -1088,27 +1113,61 @@ static int unchanged(void)
 }
 #endif
 
+/* create the parent directories of path, and name tmp, the download, there */
+static void mkparents(void)
+{
+    char *p;
+
+    for (p = path + strlen(ROOT) + 1; *p; p++)
+        if (*p == '/') {
+            *p = '\0';
+            mkdir(path, 0755);
+            *p = '/';
+        }
+    strcpy(tmp, path);
+    strcpy(strrchr(tmp, '/') + 1, "ept~");
+}
+
+/* download rpath and put it at dest (a path on ELKS), checked against its size
+ * and md5; mode < 0 keeps the old file's (a new one in /bin is executable) */
+static int putfile(char *dest, char *size, char *sum, int mode)
+{
+    struct stat st;
+
+    out("  ");
+    out(dest);
+    out("\n");
+    strcpy(path, ROOT);
+    strcat(path, dest);
+    mkparents();
+    if (mode < 0) {
+        mode = strncmp(dest, "/bin/", 5) ? 0644 : 0755;
+        if (stat(path, &st) == 0)
+            mode = st.st_mode & 07777;
+    }
+    if (fetch(rpath, tmp, atoun(size, 10), sum) != 0 || replace(tmp, path) != 0)
+        return 1;
+    chmod(path, mode);
+    out("\n");
+    return 0;
+}
+
 /* download and install one file of the package */
 static void fileline(char *s)
 {
-    char *p;
     unsigned n;
 
     if (bad || !pkgline(s) || strcmp(f[0], pkg))
         return;
     if (!found++) {
 #ifdef TINY
-        out("Installing ");
-        out(pkg);
-        out(" ");
-        out(f[1]);
-        out("\n");
+        out("...\n");                   /* installing */
 #else
         strcpy(fver, f[1]);
 #endif
     }
     if (badpath(f[5])) {
-        say("bad path in package list: ", f[5]);
+        say(MSG("bad path: ", "e8 "), f[5]);
         bad = 1;
         return;
     }
@@ -1136,30 +1195,16 @@ static void fileline(char *s)
         out(*chan ? " (nightly)\n" : "\n");
     }
 #endif
-    out("  ");
-    out(f[5]);
-    out("\n");
-    strcpy(path, ROOT);
-    strcat(path, f[5]);
-    for (p = path + strlen(ROOT) + 1; *p; p++)  /* create the parent directories */
-        if (*p == '/') {
-            *p = '\0';
-            mkdir(path, 0755);
-            *p = '/';
-        }
-    strcpy(tmp, path);
-    strcpy(strrchr(tmp, '/') + 1, "ept.tmp");
+#ifdef TINY
+    strcpy(rpath, "/pool/");
+#else
     strcpy(rpath, chan);
     strcat(rpath, "/pool/");
+#endif
     strcat(rpath, pkg);
     strcat(rpath, f[5]);
-    if (fetch(rpath, tmp, atoun(f[3], 10), f[2]) != 0
-            || replace(tmp, path) != 0) {
+    if (putfile(f[5], f[3], f[2], atoun(f[4], 8)) != 0)
         bad = 1;
-        return;
-    }
-    chmod(path, atoun(f[4], 8));
-    out("\n");
 }
 
 /* is d one of the files just installed? (only if they all fitted in newf) */
@@ -1205,16 +1250,15 @@ static void keepline(char *s)
 /* the package's lines from the package list, as installed lines */
 static void newline(char *s)
 {
+    int i;
+
     if (!pkgline(s) || strcmp(f[0], pkg))
         return;
-    strcpy(buf, f[0]);
-    strcat(buf, " ");
-    strcat(buf, f[1]);
-    strcat(buf, " ");
-    strcat(buf, f[2]);
-    strcat(buf, " ");
-    strcat(buf, f[5]);
-    strcat(buf, cname);
+    buf[0] = '\0';
+    for (i = 0; i < 4; i++) {           /* name version md5 dest channel */
+        strcat(buf, f[i == 3 ? 5 : i]);
+        strcat(buf, i < 3 ? " " : cname);
+    }
     write(outfd, buf, strlen(buf));
 }
 
@@ -1223,7 +1267,7 @@ static int rewrite(int add)
 {
     drop = !add;
     if ((outfd = open(DBNEW, O_WRONLY | O_CREAT | O_TRUNC, 0644)) < 0) {
-        say("cannot write ", DBNEW);
+        say(MSG("cannot write ", "e6 "), DBNEW);
         return -1;
     }
     eachline(DB, keepline);
@@ -1242,7 +1286,7 @@ static void sizeline(char *s)
             && (fresh || !unchanged())  /* only what will be fetched */
 #endif
             ) {
-        total += atoun(f[3], 10);
+        total += kb(f[3]);
         nfiles++;
     }
 }
@@ -1254,7 +1298,7 @@ static int ask(void)
     struct statfs sf;
 
     out("Install ");
-    out(num((total + 1023) / 1024));
+    out(num(total));
     out("K, ");
     out(num(nfiles));
     out(" files");
@@ -1288,17 +1332,14 @@ static int install(char *name)
 #endif
     eachline(idx, fileline);
     if (!found) {
-        say("no package named ", name);
+        say(MSG("no package named ", "e9 "), name);
         return 1;
     }
     if (bad)
         return 1;
     if (rewrite(1) != 0)
         return 1;
-#ifdef TINY
-    if (!strcmp(name, "ept"))
-        out("The full ept is installed; run ept again to use it\n");
-#else
+#ifndef TINY
     if (!got) {
         out(name);
         out(" ");
@@ -1316,12 +1357,20 @@ static int remove_(char *name)
     inst[1] = '\0';
     eachline(DB, instline);
     if (!instver(name)) {
+#ifdef TINY
+        say("e10 ", name);
+#else
         say(name, " is not installed");
+#endif
         return 1;
     }
+#ifdef TINY
+    out("...\n");                       /* removing */
+#else
     out("Removing ");
     out(name);
     out("\n");
+#endif
     return rewrite(0) != 0;
 }
 
@@ -1381,26 +1430,76 @@ static int upall(void)
 }
 #endif
 
+/* ept install <path>: ELKS's own files, from <repo>/elks/<path> (a build of
+ * ELKS's latest code), over the old ones. They are not recorded: ELKS's files
+ * belong to no package. <repo>/elks/.sum/<path> has each one's "md5 size" */
+static char fsums[1024];        /* "<path> <md5> <size>" of each, NUL separated */
+static unsigned nfsums;
+
+static void sumline(char *s)
+{
+    if (split(s) == 2) {
+        strcat(path, " ");
+        strcat(path, f[0]);
+        strcat(path, " ");
+        strcat(path, f[1]);
+    }
+}
+
+/* fetch the md5 and size of ELKS's file <name>, for the question and the download */
+static int sumof(char *name)
+{
+    unsigned n;
+
+    if (*name == '/')
+        name++;
+    strcpy(rpath, "/elks/.sum/");
+    strcat(rpath, name);
+    if (badpath(rpath + 10)) {
+        say(MSG("bad path: ", "e8 "), name);
+        return 1;
+    }
+    mkdir(DIR, 0755);                   /* (the repository in use is still the primary) */
+    if (fetch(rpath, DBNEW, -1, NULL) != 0)
+        return 1;
+    strcpy(path, name);
+    eachline(DBNEW, sumline);
+    unlink(DBNEW);
+    n = strlen(path) + 1;
+    if (split(strcpy(tmp, path)) != 3 || strlen(f[1]) != 32 || nfsums + n > sizeof(fsums)) {
+        say(MSG("server error", "e3"), "");    /* no checksum, or too many files */
+        return 1;
+    }
+    memcpy(fsums + nfsums, path, n);
+    nfsums += n;
+    total += kb(f[2]);
+    nfiles++;
+    return 0;
+}
+
+/* download and install ELKS's file of a "<path> <md5> <size>" entry */
+static int getfile(char *e)
+{
+    split(e);
+    strcpy(rpath, "/elks/");
+    strcat(rpath, f[0]);
+#ifndef TINY
+    setrepo(0);                         /* the primary repository */
+#endif
+    return putfile(rpath + 5, f[2], f[1], -1);
+}
+
 int main(int argc, char **argv)
 {
-    int i, rc = 0;
+    int i, j, rc = 0;
 #ifndef TINY
-    unsigned long t;
+    unsigned t;
 #endif
 
 #ifdef TINY
-    if (argc > 2 && !strcmp(argv[2], "-n")) {
-        chan = "/nightly";
-        idx = NINDEX;
-        cname[1] = 'n';
-        argv[2] = argv[1];
-        argv++;
-        argc--;
-    }
-    if (argc < 2 || (strcmp(argv[1], "list") && argc < 3)
+    if (argc < 2 || (strcmp(argv[1], "list") && argc < 3) || (argc > 2 && argv[2][0] == '-')
             || (strcmp(argv[1], "list") && strcmp(argv[1], "install") && strcmp(argv[1], "remove"))) {
-        out("usage: ept list [-n] | ept install [-n] <pkgs> | ept remove <pkgs>\n"
-            "This is tinyept; \"ept install ept\" installs the full one.\n");
+        out("see man ept\n");          /* tiny: the usage is in the man page; no options */
         return 1;
     }
 #else
@@ -1422,7 +1521,7 @@ int main(int argc, char **argv)
         out("ept " VERSION "\n"
             "usage: ept list [-n]\n"
             "       ept search [-n] [<text>]\n"
-            "       ept install [-n] [-r] <pkgs>\n"
+            "       ept install [-n] [-r] <pkgs|paths>\n"
             "       ept update\n"
             "       ept remove <pkgs>\n");
         return 1;
@@ -1433,12 +1532,21 @@ int main(int argc, char **argv)
             rc |= remove_(argv[i]);
         return rc;
     }
-#ifdef TINY
-    out("Fetching http://" REPOHOST);
-    out(chan);
-    out("/index\n");
-#else
+#ifndef TINY
     readcfg();
+#endif
+    if (argv[1][0] == 'i') {            /* ELKS's files: their sizes, for the question */
+        for (i = j = 2; i < argc; i++)
+            if (!strchr(argv[i], '/'))
+                argv[j++] = argv[i];
+            else if (sumof(argv[i]) != 0)
+                return 1;
+        if ((argc = j) == 2)
+            goto ask;                   /* only files: no package list needed */
+    }
+#ifdef TINY
+    out("...\n");                       /* fetching the package list */
+#else
     if (argv[1][0] == 's')
         text = argc > 2 ? argv[2] : "";
     listing = argv[1][0] == 'l' || text;
@@ -1468,20 +1576,20 @@ int main(int argc, char **argv)
 #endif
         eachline(idx, sizeline);
 #ifndef TINY
-        if (argv == ups) {              /* "  name  old -> new  NK" */
-            out("  ");
-            pad(pkg, 15);
-            out(pkg + strlen(pkg) + 1);
-            out(" -> ");
-            out(fver);
-            out("  ");
-            out(num((total - t + 1023) / 1024));
-            out(*chan ? "K (nightly)\n" : "K\n");
+        if (argv == ups) {              /* "name [old]>new NK", as ept list */
+            pad(pkg, NAMEW);
+            verout(pkg + strlen(pkg) + 1, fver, ">", total - t);
+            out("\n");
         }
 #endif
     }
-    if (total && !ask())
-        return 0;
+ask:
+    if (nfiles && !ask())
+        return rc;
+    for (j = 0; j < nfsums; j += i) {
+        i = strlen(fsums + j) + 1;      /* before getfile() splits the entry */
+        rc |= getfile(fsums + j);
+    }
     for (i = 2; i < argc; i++) {
 #ifndef TINY
         if (argv == ups)
