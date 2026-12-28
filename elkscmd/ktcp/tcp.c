@@ -424,7 +424,11 @@ static void tcp_fin_wait_2(struct iptcp_s *iptcp, struct tcpcb_s *cb)
     debug_close("tcp[%p] fin_wait_2: fin=%d\n",
 	cb->sock, (iptcp->tcph->flags&TF_FIN)? 1: 0);
 
-    //cb->time_wait_exp = Now;  /* don't reset CLOSE_WAIT timer */
+    /* reset CLOSE_WAIT timer only if buffer space, this relieves ktcp heap
+     * exhaustion when local app closes socket due to write error, e.g. ept install
+     */
+    if (CB_BUF_SPACE(cb))
+        cb->time_wait_exp = Now;
     if (iptcp->tcph->flags & TF_FIN) {
 	cb->rcv_nxt++;
 
