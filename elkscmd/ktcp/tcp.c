@@ -281,7 +281,8 @@ static void tcp_established(struct iptcp_s *iptcp, struct tcpcb_s *cb)
 
 	/* check if buffer space for received packet*/
 	if (datasize > CB_BUF_SPACE(cb)) {
-	    printf("tcp: drop packet, no buffer space\n");
+            if (cb->state <= TS_ESTABLISHED)
+	        printf("tcp: drop packet, no buffer space\n");
 	    netstats.tcpdropcnt++;
 	    return;
 	}
@@ -375,7 +376,7 @@ static void tcp_fin_wait_1(struct iptcp_s *iptcp, struct tcpcb_s *cb)
     __u32 lastack;
     int needack = 0;
 
-    debug_close("tcp[%p] packet in fin_wait_1, fin: %d\n",
+    debug_close("tcp[%p] fin_wait_1: fin=%d\n",
 	cb->sock, (iptcp->tcph->flags&TF_FIN)? 1: 0);
 
     cb->time_wait_exp = Now;
@@ -420,10 +421,10 @@ static void tcp_fin_wait_2(struct iptcp_s *iptcp, struct tcpcb_s *cb)
 {
     int needack = 0;
 
-    debug_close("tcp[%p] packet in fin_wait_2, fin: %d\n",
+    debug_close("tcp[%p] fin_wait_2: fin=%d\n",
 	cb->sock, (iptcp->tcph->flags&TF_FIN)? 1: 0);
 
-    cb->time_wait_exp = Now;
+    //cb->time_wait_exp = Now;  /* don't reset CLOSE_WAIT timer */
     if (iptcp->tcph->flags & TF_FIN) {
 	cb->rcv_nxt++;
 
@@ -447,7 +448,7 @@ static void tcp_closing(struct iptcp_s *iptcp, struct tcpcb_s *cb)
 {
     __u32 lastack;
 
-    debug_close("tcp[%p] packet in closing state, fin: %d\n",
+    debug_close("tcp[%p] closing state: fin=%d\n",
 	cb->sock, (iptcp->tcph->flags&TF_FIN)? 1: 0);
 
     cb->time_wait_exp = Now;
@@ -474,7 +475,7 @@ static void tcp_closing(struct iptcp_s *iptcp, struct tcpcb_s *cb)
 
 static void tcp_last_ack(struct iptcp_s *iptcp, struct tcpcb_s *cb)
 {
-    debug_close("tcp[%p] packet in last_ack, fin: %d\n",
+    debug_close("tcp[%p] last_ack: fin=%d\n",
 	cb->sock, (iptcp->tcph->flags&TF_FIN)? 1: 0);
 
     cb->time_wait_exp = Now;
