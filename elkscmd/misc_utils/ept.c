@@ -73,9 +73,9 @@
 #define DB          DIR "/inst"
 #define DBNEW       DIR "/inst.new"
 #ifndef TINY
-#define VERSION     "2.5"
+#define VERSION     "2.6"
 #define VMAJOR      2           /* VERSION in numbers, for "#min" */
-#define VMINOR      5
+#define VMINOR      6
 #define CONFIG      ROOT "/etc/ept.cfg"
 #define INDEXNEW    DBNEW       /* the temporary files are never needed at once: */
                                 /* a new list, a new installed list */
@@ -373,6 +373,8 @@ static void onalarm(int sig)
 {
 }
 
+static char full;               /* a write failed: trying again will not help */
+
 /* GET <path> into fd. 0 on a complete 200 reply of size bytes (any size if
  * size < 0) whose md5 matches sum (if sum) */
 static int get(const char *rpath, int fd, long size, const char *sum)
@@ -481,6 +483,7 @@ static int get(const char *rpath, int fd, long size, const char *sum)
         }
         n -= i;
         if (write(fd, buf + i, n) != n) {
+            full = 1;
             why = MSG("write error", "e4");
             goto done;
         }
@@ -575,7 +578,7 @@ static int fetch(const char *rpath, const char *file, long size, const char *sum
         if (from > before)
             try = 0;                    /* it got further: the tries start over */
 #endif
-        if (try == TRIES)
+        if (try == TRIES || full)       /* each try leaves ktcp a connection to hold */
             break;
 #ifndef TINY
         {   /* give ktcp a moment: closed connections hold its memory for a while */
@@ -783,7 +786,7 @@ static int update(void)
         } else if (quiet && notfound)
             none++;
         else if (listing && access(idx, 0) == 0) {
-            out("Using the saved package list\n");
+            out("Using the saved list\n");
             LIVE |= 1 << i;
         } else if (nrepo > 1)
             say("skipping ", repos[i]);
@@ -1160,9 +1163,7 @@ static void fileline(char *s)
     if (bad || !pkgline(s) || strcmp(f[0], pkg))
         return;
     if (!found++) {
-#ifdef TINY
-        out("...\n");                   /* installing */
-#else
+#ifndef TINY
         strcpy(fver, f[1]);
 #endif
     }
@@ -1332,7 +1333,7 @@ static int install(char *name)
 #endif
     eachline(idx, fileline);
     if (!found) {
-        say(MSG("no package named ", "e9 "), name);
+        say(MSG("no package named ", "no pkg "), name);
         return 1;
     }
     if (bad)
@@ -1364,9 +1365,7 @@ static int remove_(char *name)
 #endif
         return 1;
     }
-#ifdef TINY
-    out("...\n");                       /* removing */
-#else
+#ifndef TINY
     out("Removing ");
     out(name);
     out("\n");
@@ -1544,9 +1543,7 @@ int main(int argc, char **argv)
         if ((argc = j) == 2)
             goto ask;                   /* only files: no package list needed */
     }
-#ifdef TINY
-    out("...\n");                       /* fetching the package list */
-#else
+#ifndef TINY
     if (argv[1][0] == 's')
         text = argc > 2 ? argv[2] : "";
     listing = argv[1][0] == 'l' || text;

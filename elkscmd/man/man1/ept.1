@@ -99,10 +99,11 @@ starts a dropped download over, never updates itself, and does not list
 packages that no repository has any more. \fBept install ept\fR replaces
 it with the full ept.
 .SH DIAGNOSTICS
-Tiny ept prints \fB...\fR while it fetches, installs or removes, and
+Tiny ept prints \fBept: ...\fR when it tries a download again, and
 reports errors as numbers, followed by the file or package concerned.
-Only \fBcannot connect\fR is in words: the network is not running (see
-\fBnet start\fR), or the server cannot be reached.
+Two are in words: \fBcannot connect\fR, when the network is not running
+(see \fBnet start\fR) or the server cannot be reached, and \fBno pkg\fR,
+when there is no package of that name.
 .TP 6
 .B e2
 connection lost
@@ -124,9 +125,6 @@ unusable package list
 .TP
 .B e8
 bad path
-.TP
-.B e9
-no package of that name
 .TP
 .B e10
 that package is not installed
