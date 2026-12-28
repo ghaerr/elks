@@ -21,21 +21,28 @@ static void restart_timer(void);
 static void kbd_timer(int data)
 {
     int dav, extra = 0;
+    int grph, f6_f1;
 
-    if ((dav = conio_poll())) {
+    grph = peekb(0x53A, 0) & 0x08;
+
+    if ((dav = conio_poll()) || grph) {
         if (dav & 0xFF)
             Console_conin(dav & 0x7F);
         else {
             dav = (dav >> 8) & 0xFF;
 
-            if (dav >= 0x62 && dav < 0x6C) {    /* Function keys */
-                if (dav <= 0x69 && (bios_getmodifiers() & 0x08)) {      /* Alt-F1 - Alt-F8 */
-                    Console_set_vc(dav - 0x62);
-                } else {
-                    dav = dav - 0x62 + 'a';
-                    Console_conin(033);
-                    Console_conin(dav);
-                }
+            if (grph) {       /* GRPH key */
+                f6_f1 = peekb(0x536, 0) & 0xFC;
+                if (f6_f1 == 0x04)              /* GRPH-F1 */
+                    Console_set_vc(0x00);
+                else if (f6_f1 == 0x08)         /* GRPH-F2 */
+                    Console_set_vc(0x01);
+                else if (f6_f1 == 0x10)         /* GRPH-F3 */
+                    Console_set_vc(0x02);
+            } else if (dav >= 0x62 && dav < 0x6C) {     /* Function keys */
+                dav = dav - 0x62 + 'a';
+                Console_conin(033);
+                Console_conin(dav);
             } else {
                 if (dav & 0x4)
                     dav = 'A';  /* up */
