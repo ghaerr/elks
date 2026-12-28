@@ -281,8 +281,7 @@ static void tcp_established(struct iptcp_s *iptcp, struct tcpcb_s *cb)
 
 	/* check if buffer space for received packet*/
 	if (datasize > CB_BUF_SPACE(cb)) {
-	    printf("tcp: dropping packet, no buffer space: %u > %d\n",
-		datasize, CB_BUF_SPACE(cb));
+	    printf("tcp: drop packet, no buffer space\n");
 	    netstats.tcpdropcnt++;
 	    return;
 	}
