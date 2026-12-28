@@ -26,6 +26,10 @@
 #include <arpa/inet.h>
 #include <ktcp/tcp.h>
 #include <ktcp/netconf.h>
+#include <fcntl.h>
+#include <sys/ioctl.h>
+#include <linuxmt/mem.h>    /* for MEM_GETDS */
+#include <arch/irq.h>
 
 #define errmsg(str) write(STDERR_FILENO, str, sizeof(str) - 1)
 
@@ -43,15 +47,43 @@ char *tcp_states[11] = {
     "TIME_WAIT"
 };
 
-timeq_t timer_get_time(void)
+/* timer routines borrowed from ktcp/timer.c */
+#define MK_FP(seg,off) \
+    ((void __far *) ((((unsigned long)(seg)) << 16) | ((unsigned int)(off))))
+
+typedef unsigned long timeq_t;
+static volatile unsigned long __far *jp;
+
+/*
+ * Return time counted in 60ms (~1/16 sec) quantums.
+ * (used to be the time type counted in 62.5ms)
+ */
+timeq_t get_time(void)
 {
-    struct timezone tz;
-    struct timeval tv;
+    timeq_t ticks;
 
-    gettimeofday(&tv, &tz);
+    clr_irq();
+    ticks = *jp;            /* 10ms intervals */
+    set_irq();
+    return ticks / 6;       /* 60ms intervals */
+}
 
-    /* return 1/16 second ticks, 1,000,000/16 = 62500*/
-    return (tv.tv_sec << 4) | ((unsigned long)tv.tv_usec / 62500U);
+int timer_init(void)
+{
+    unsigned int kds, jaddr;
+    int fd = open("/dev/kmem", O_RDONLY);
+
+    if (fd < 0) {
+        write(2, "No /dev/kmem\n", 13);
+        return -1;
+    }
+    if ((ioctl(fd, MEM_GETDS, &kds) < 0) || (ioctl(fd, MEM_GETJIFFADDR, &jaddr)) < 0 )  {
+        write(2, "kmem ioctl err\n", 15);
+        return -1;
+    }
+    jp = MK_FP(kds, jaddr);
+    close(fd);
+    return 0;
 }
 
 int main(int ac, char **av)
@@ -87,6 +119,7 @@ int main(int ac, char **av)
         errmsg("netstat: Can't connect to ktcp\n");
         return 1;
     }
+    timer_init();
 
     sr.type = NS_GENERAL;
     write(s, &sr, sizeof(sr));
@@ -129,7 +162,7 @@ int main(int ac, char **av)
         printf(" %5u %15s  %5u", cbstats->localport, addr, cbstats->remport);
         if (cbstats->state > TS_ESTABLISHED) {
                 /* time is in 1/16 second clicks*/
-                int secs = (unsigned)(cbstats->time_wait_exp - (long)timer_get_time());
+                int secs = (unsigned)(cbstats->time_wait_exp - get_time());
                 unsigned int tenthsecs = ((secs + 8) & 15) >> 1;
                 secs >>= 4;
                 printf(" (%d.%d secs)", secs, tenthsecs);
