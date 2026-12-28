@@ -92,8 +92,8 @@ int main(int ac, char **av)
     struct cb_stats_s *cbstats;
     struct packet_stats_s *ns;
     struct stat_request_s sr;
-    int i, s;
-    unsigned int retrans_mem;
+    int i, s, secs;
+    unsigned int retrans_mem, tenthsecs;
     struct sockaddr_in localadr,remaddr;
     __u8 *addrbytes;
     char buf[100];
@@ -162,8 +162,10 @@ int main(int ac, char **av)
         printf(" %5u %15s  %5u", cbstats->localport, addr, cbstats->remport);
         if (cbstats->state > TS_ESTABLISHED) {
                 /* time is in 1/16 second clicks*/
-                int secs = (unsigned)(cbstats->time_wait_exp - get_time());
-                unsigned int tenthsecs = ((secs + 8) & 15) >> 1;
+                secs = (unsigned)(cbstats->time_wait_exp - get_time());
+                if (cbstats->state <= TS_CLOSING)
+                    secs += TIMEOUT_CLOSE_WAIT;
+                tenthsecs = ((secs + 8) & 15) >> 1;
                 secs >>= 4;
                 printf(" (%d.%d secs)", secs, tenthsecs);
         }
