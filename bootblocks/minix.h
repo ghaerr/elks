@@ -78,7 +78,6 @@ typedef char gid;		/* group id */
 #define NR_INDIRECTS     (BLOCK_SIZE/sizeof(zone_nr))	/* # zones/indir blk */
 #define INTS_PER_BLOCK   (BLOCK_SIZE/sizeof(int))	/* # integers/blk */
 
-#define LEVEL_MAX          2     // Maximum zone indirection level
 #define ZONE_IND_L0        0     // Direct zone
 #define ZONE_IND_L1        7     // Indirect zone
 #define ZONE_IND_L2        8     // Double-indirect zone
@@ -109,6 +108,14 @@ typedef struct {
 } dirent_s;
 
 #define DIRENT_SIZE sizeof (dirent_s)
+
+/* Directory in the root that holds bootmenu and the kernels it offers. The bootblock
+   looks it up, and bootmenu prints it in front of the kernel names. */
+#define BOOT_DIR "boot"
+
+/* The default kernel is the file with this name in the root directory. Files in
+   BOOT_DIR are offered by bootmenu if their names start with it. */
+#define KERNEL_NAME "linux"
 
 
 // I-Node (inode)

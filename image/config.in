@@ -39,6 +39,9 @@ mainmenu_option next_comment
 		if [ "$CONFIG_IMG_MINIX" == "y" -o "$CONFIG_IMG_FAT" == "y" ]; then
 			bool 'Bootable' CONFIG_IMG_BOOT y
 		fi
+		if [ "$CONFIG_IMG_MINIX" == "y" -a "$CONFIG_IMG_BOOT" == "y" -a "$CONFIG_ARCH_PC98" != "y" ]; then
+			bool '  Kernel select menu (/boot/bootmenu)' CONFIG_IMG_BOOTMENU n
+		fi
 		bool 'Compressed exectuables' CONFIG_APPS_COMPRESS n
 
 		comment 'Binary Images'

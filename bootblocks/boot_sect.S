@@ -338,16 +338,24 @@ drive_reset:
 
 //------------------------------------------------------------------------------
 
-// void disk_read_blk(unsigned block, int sec_count, byte_t *buf, int seg)
+// void disk_read_blk(unsigned block, byte_t *buf, int seg)
 // void disk_read_sec(unsigned17 sector, int sec_count, byte_t *buf, int seg)
 
 #ifndef BOOT_FAT
 	.global disk_read_blk
 disk_read_blk:
-	// AX = starting 1K block number
-	// DX = sector count
-	// CX = buf
-	// seg pushed on stack
+	// AX = 1K block number
+	// DX = buf
+	// CX = seg
+	//
+	// Rearrange these for disk_read_sec, which wants the segment on the stack
+	// below the return address, and fall into it
+
+	pop %bx			// return address
+	push %cx
+	push %bx
+	mov %dx,%cx
+	mov $2,%dx		// sector count
 	shl %ax			// AX block -> 17-bit CF:AX sector number
 #endif
 
@@ -363,22 +371,26 @@ disk_read_sec:
 	push %ax
 	push %dx
 	push %cx
-	mov $(5<<8)|ERR_DISK_READ,%bx // BH=retries, BL=error code if failure
-	push %bx
 
-#ifndef CONFIG_ARCH_PC98
+#ifdef CONFIG_ARCH_PC98
+#define RETRIES	-7
+#else
+#define RETRIES	-9
 	mov $0,%dx		// don't change CF
 	push %dx		// initialize stack space for sector hi word
-	adc %dx,-10(%bp)
+	adc %dx,-8(%bp)
 #endif
+	// Must be pushed last, the error exit below pops it
+	mov $(5<<8)|ERR_DISK_READ,%bx // BH=retries, BL=error code if failure
+	push %bx
 
 // word 4(%bp) = segment
 // word -2(%bp) = logical sector number
 // word -4(%bp) = logical count
 // word -6(%bp) = buffer offset
-// byte -7(%bp) = no. of retries left
-// byte -8(%bp) = failure error code
-// word -10(%bp) = high word of sector number
+// word -8(%bp) = high word of sector number (not on PC-98)
+// byte RETRIES(%bp) = no. of retries left
+// byte RETRIES-1(%bp) = failure error code
 
 dr_loop:
 	// Compute the CHS from logical sector
@@ -391,7 +403,7 @@ dr_loop:
 #ifdef CONFIG_ARCH_PC98
 	xor %dx,%dx
 #else
-	mov -10(%bp),%dx	// DX = high word of start sector
+	mov -8(%bp),%dx	// DX = high word of start sector
 #endif
 	add sect_offset,%ax
 	adc sect_offset+2,%dx
@@ -512,7 +524,7 @@ pc98_1b:
 	mov $'*',%al
 	call _putc
 
-	decb -7(%bp)
+	decb RETRIES(%bp)
 	pop %dx
 	pop %cx
 #ifdef FAST_READ
@@ -528,7 +540,7 @@ pc98_1b:
 dr_cont:
 	// Reset retry count
 
-	movb $5,-7(%bp)
+	movb $5,RETRIES(%bp)
 
 	// PATCH: success trace
 
@@ -635,6 +647,8 @@ tvram_x:
 #else
 	.asciz "Press key\r\n"
 #endif
+
+	// The code must end by 0x1BE, the Makefile checks this for MINIX
 
 	.global end_of_code
 end_of_code:
