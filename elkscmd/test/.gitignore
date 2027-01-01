@@ -1,5 +1,6 @@
 libc/test_libc
 other/test_audio
+other/test_sb
 other/test_exit
 other/test_eth
 other/test_fd
