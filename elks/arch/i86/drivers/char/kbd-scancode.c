@@ -83,6 +83,7 @@ static int scrlock;
 static enum {
     KS_FREE,
     KS_SETTING_LED_1,
+    KS_WAIT_ACK,
     KS_SETTING_LED_2
 } kb_cmd_state;
 static struct timer_list kb_cmd_timer;
@@ -168,6 +169,8 @@ void kbd_init(void)
 #define KB_OUT_FULL	0x01	/* status bit set when keypress char pending */
 #define KB_IN_FULL	0x02	/* status bit set when not ready to receive */
 #define LED_CODE	0xED	/* command to keyboard to set LEDs */
+#define KB_POLL		(2 * HZ/100)	/* poll controller every 2/100 second */
+#define KB_ACK_TIMEOUT	(HZ/2)	/* max wait for keyboard ACK */
 #define KBIT		0x80	/* bit used to ack characters to keyboard */
 
 static void kbd_send_cmd(int);
@@ -190,6 +193,13 @@ static void keyboard_irq(int irq, struct pt_regs *regs)
 
     if (kraw) {
 	Console_conin(code & 255);
+	return;
+    }
+
+    /* keyboard accepted the LED command, now send the LED values */
+    if (code == KB_ACK && kb_cmd_state == KS_WAIT_ACK) {
+	kb_cmd_state = KS_SETTING_LED_2;
+	kbd_send_cmd(0);
 	return;
     }
 
@@ -415,7 +425,7 @@ static int kb_read(void)
     return(code);
 }
 
-static void restart_timer(void);
+static void restart_timer(int ticks);
 
 /* Called by the scheduler or keyboard_irq() to send a command to the
    keyboard controller.  IRQs are assumed to be enabled. */
@@ -428,16 +438,20 @@ static void kbd_send_cmd(int data)
 	case KS_SETTING_LED_1:
 					/* poll for buffer empty */
 	    if (inb_p(KB_STATUS) & KB_IN_FULL) {
-		restart_timer();	/* if not, schedule a later poll */
+		restart_timer(KB_POLL);	/* if not, schedule a later poll */
 		return;
 	    }
+	    kb_cmd_state = KS_WAIT_ACK;	/* keyboard_irq() continues on ACK */
+	    restart_timer(KB_ACK_TIMEOUT);
 	    outb_p(LED_CODE, KEYBD);	/* prepare keyboard to accept LED
 					   values */
-	    kb_cmd_state = KS_SETTING_LED_2;
-	    break;
+	    return;
+	case KS_WAIT_ACK:		/* timed out, no ACK from keyboard */
+	    kb_cmd_state = KS_FREE;
+	    return;
 	case KS_SETTING_LED_2:
 	    if (inb_p(KB_STATUS) & KB_IN_FULL) {
-		restart_timer();
+		restart_timer(KB_POLL);
 		return;
 	    }
 					/* encode LED bits */
@@ -451,10 +465,10 @@ static void kbd_send_cmd(int data)
 }
 
 /* Arrange to call kbd_send_cmd() after a short period of time. */
-static void restart_timer(void)
+static void restart_timer(int ticks)
 {
     del_timer(&kb_cmd_timer);	/* required in case set_leds called before expiration*/
-    kb_cmd_timer.tl_expires = jiffies + (2 * HZ/100);	/* every 2/100 second*/
+    kb_cmd_timer.tl_expires = jiffies + ticks;
     kb_cmd_timer.tl_function = kbd_send_cmd;
     add_timer(&kb_cmd_timer);
 }
@@ -473,7 +487,7 @@ static void set_leds(void)
 	/* if already in the middle of setting LEDs, then nothing to do;
 	   otherwise, schedule a timer event to to set LEDs */
 	kb_cmd_state = KS_SETTING_LED_1;
-	restart_timer();
+	restart_timer(KB_POLL);
     }
     restore_flags(flags);
 }
