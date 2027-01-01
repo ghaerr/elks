@@ -136,6 +136,8 @@ static struct wait_queue sb_wait;
  */
 static unsigned char sb_mad16_route;     /* card is an OPTi MAD16 in SB mode */
 static unsigned char sb_ai_active;       /* continuous auto-init DMA running */
+static volatile unsigned char sb_ai_draining;
+static unsigned char sb_ai_play;         /* half whose IRQ is next, 0 or 1 */
 
 static volatile unsigned char sb_queued; /* filled halves not yet drained (0..2) */
 static volatile unsigned char sb_underrun;
@@ -468,7 +470,7 @@ static void FARPROC sb_ai_halt(void)
     save_flags(flags);
     clr_irq();
     sb_dma_stop();
-    sb_ai_active = 0;
+    sb_ai_active = sb_ai_draining = sb_ai_play = 0;
     sb_queued = 0;
     sb_underrun = 0;
     sb_fill = 0;
@@ -484,6 +486,10 @@ static void FARPROC sb_ai_halt(void)
         (void)dsp_cmd(DSP_SPEAKER_OFF);
     }
     sb_dsp_irq_ack();
+    /* DMA is masked. Recycle both halves only now, so neither a timeout
+     * nor a clean restart can expose the previous stream's contents. */
+    if (sb_bounce_seg)
+        fmemsetb((void *)0, sb_bounce_seg->base, 0x80, SB_BUFFER);
 }
 
 /*
@@ -496,6 +502,7 @@ static void FARPROC sb_ai_halt(void)
 static int FARPROC sb_ai_queue(char *buf, unsigned int len)
 {
     unsigned int off, flags;
+    jiff_t deadline;
 
     if (len == 0)
         return 0;
@@ -504,8 +511,17 @@ static int FARPROC sb_ai_queue(char *buf, unsigned int len)
     if (verify_area(VERIFY_READ, buf, len) != 0)
         return -EFAULT;
 
+    /* The DMA controller can keep replaying its ring if no completion
+     * interrupt comes. A fixed deadline bounds the *whole* wait, not
+     * each sleep, and stopping masks DMA before touching its buffer. */
+    deadline = jiffies() + sb_full_play_ticks * 2 + (2 * HZ) + 1;
     for (;;) {
         prepare_to_wait_interruptible(&sb_wait);
+        if (current->signal) {
+            finish_wait(&sb_wait);
+            sb_ai_halt();
+            return -EINTR;
+        }
         if (sb_underrun) {                  /* fell behind: restart clean */
             finish_wait(&sb_wait);
             sb_ai_halt();
@@ -516,16 +532,19 @@ static int FARPROC sb_ai_queue(char *buf, unsigned int len)
             finish_wait(&sb_wait);
             break;
         }
-        if (current->signal) {
+        if (time_after(jiffies(), deadline)) {
             finish_wait(&sb_wait);
-            return -EINTR;
+            sb_ai_halt();
+            sb_play_underruns++;
+            return -EIO;
         }
-        current->timeout = jiffies() + sb_full_play_ticks * 2 + (2 * HZ) + 1;
+        current->timeout = deadline + 1;
         do_wait();
         current->timeout = 0;
         finish_wait(&sb_wait);
     }
 
+copy:
     off = sb_fill? SB_BOUNCE: 0;
     fmemcpyb((void *)off, sb_bounce_seg->base, buf, current->t_regs.ds, len);
     if (len < SB_BOUNCE)                     /* pad the tail with silence */
@@ -534,6 +553,14 @@ static int FARPROC sb_ai_queue(char *buf, unsigned int len)
 
     save_flags(flags);
     clr_irq();
+    if (sb_underrun) {
+        /* The last queued half may have completed while we copied.
+         * DMA is masked; restart and recopy the same chunk. */
+        restore_flags(flags);
+        sb_ai_halt();
+        sb_play_underruns++;
+        goto copy;
+    }
     sb_queued++;
     sb_fill ^= 1;
     restore_flags(flags);
@@ -550,18 +577,26 @@ static int FARPROC sb_ai_queue(char *buf, unsigned int len)
 }
 
 /* Wait for both queued halves to finish, so close/SYNC do not clip the tail. */
-static void FARPROC sb_ai_drain(void)
+static int FARPROC sb_ai_drain(void)
 {
     jiff_t deadline = jiffies() + sb_full_play_ticks * 4 + (2 * HZ) + 1;
+    int ret = 0;
 
+    sb_ai_draining = 1;
     while (sb_ai_active && sb_queued > 0 && !sb_underrun) {
         prepare_to_wait_interruptible(&sb_wait);
-        if (!sb_ai_active || sb_queued == 0 || sb_underrun || current->signal) {
+        if (current->signal) {
+            finish_wait(&sb_wait);
+            ret = -EINTR;
+            break;
+        }
+        if (!sb_ai_active || sb_queued == 0 || sb_underrun) {
             finish_wait(&sb_wait);
             break;
         }
         if (time_after(jiffies(), deadline)) {
             finish_wait(&sb_wait);
+            ret = -EIO;
             break;
         }
         current->timeout = deadline + 1;
@@ -569,8 +604,12 @@ static void FARPROC sb_ai_drain(void)
         current->timeout = 0;
         finish_wait(&sb_wait);
     }
-    fmemsetb((void *)0, sb_bounce_seg->base, 0x80, SB_BUFFER);
+    if (sb_underrun && !ret)
+        ret = -EIO;
+    if (ret == -EIO)
+        sb_play_underruns++;
     sb_ai_halt();
+    return ret;
 }
 
 static int FARPROC sb_start(unsigned int off, unsigned int len)
@@ -731,9 +770,24 @@ static void sb_interrupt(int irq, struct pt_regs *regs)
 {
     sb_dsp_irq_ack();
     if (sb_ai_active) {                 /* a half finished under auto-init */
-        if (sb_queued > 0)
+        if (sb_queued > 0) {
+            /* An empty queue during SYNC/close is normal; otherwise
+             * mask the channel and restart clean. */
+            if (sb_queued == 1) {
+                sb_dma_stop();
+                if (!sb_ai_draining)
+                    sb_underrun = 1;
+            }
+            /* Clear the completed half before making it available to the
+             * writer. If the source stalls, a transfer that wraps before
+             * the next IRQ is serviced now sees silence, not old PCM.
+             * The consumer parity is independent of sb_fill; the writer
+             * can only be copying the other half until this one is freed. */
+            fmemsetb((void *)(sb_ai_play? SB_BOUNCE: 0),
+                     sb_bounce_seg->base, 0x80, SB_BOUNCE);
+            sb_ai_play ^= 1;
             sb_queued--;
-        else
+        } else
             sb_underrun = 1;            /* writer had nothing ready */
         wake_up(&sb_wait);
         return;
@@ -858,7 +912,7 @@ static int FARPROC sb_open_impl(struct inode *inode, struct file *file)
     sb_fill = 0;
     sb_rate_cache(sb_rate);
     sb_idle();
-    sb_ai_active = 0;
+    sb_ai_active = sb_ai_draining = sb_ai_play = 0;
     sb_queued = 0;
     sb_underrun = 0;
     /*
@@ -874,7 +928,7 @@ static int FARPROC sb_open_impl(struct inode *inode, struct file *file)
 static void FARPROC sb_release_impl(struct inode *inode, struct file *file)
 {
     if (sb_ai_active)
-        sb_ai_drain();          /* let queued halves finish, then stop */
+        (void)sb_ai_drain();    /* let queued halves finish, then stop */
     else {
         if (sb_active)
             (void)sb_wait_complete(sb_active_len);
@@ -945,10 +999,8 @@ static int FARPROC sb_ioctl_impl(struct inode *inode, struct file *file,
         return 0;
 
     case SNDCTL_DSP_SYNC:
-        if (sb_ai_active) {
-            sb_ai_drain();
-            return 0;
-        }
+        if (sb_ai_active)
+            return sb_ai_drain();
         if (sb_active) {
             ret = sb_wait_complete(sb_active_len);
             if (ret < 0)
