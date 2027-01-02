@@ -725,6 +725,12 @@ CONFIG_CONSOLE_AMSTRAD_IGA
   On any other machine the driver behaves exactly like the standard
   direct console.  Say N unless targeting an Amstrad PC1512/PC1640.
 
+Kernel select menu
+CONFIG_IMG_BOOTMENU
+  Say Y to add a boot menu to bootable MINIX images, for choosing between
+  several kernels kept in /boot.  Without it, or with only one kernel,
+  /linux boots as usual.
+
 #############################################################################
 
 Options that do not need help texts.
