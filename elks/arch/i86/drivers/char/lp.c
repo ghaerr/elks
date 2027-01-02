@@ -96,7 +96,8 @@ lp_write(struct inode *inode, struct file *file, char *buf, size_t count)
 
     while (chrsp < count) {
         debug_lp("lp%d: write %d/%d\n", target, chrsp, count);
-        if (lp_char_polled(get_user_char((void *)(buf++)), lpp)) {
+        if (lp_char_polled(get_user_char((void *)buf), lpp)) {
+            buf++;
             chrsp++;
             continue;
         } else {
@@ -112,7 +113,7 @@ lp_write(struct inode *inode, struct file *file, char *buf, size_t count)
             } else if (!(status & LP_PERRORP)) {
                 printk("lp%d printer error\n", target);
                 retval = -EFAULT;
-            } else if (timeout >= jiffies()) {
+            } else if (time_after(jiffies(), timeout)) {
                 debug_lp("lp%d: timeout %d<%d\n", target, chrsp, count);
                 retval = 0;
             } else {
